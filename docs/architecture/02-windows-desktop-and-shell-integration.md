@@ -13,39 +13,29 @@ Because Windows Shell (`IShellFolder`, `IContextMenu`, `IFileOperation`, `IFolde
 2. **Thread 2 — Dedicated Interactive VSync / Drag Pacer Thread**: Used strictly during active interactive drag/scroll gestures (while standard transitions run at 0% CPU inside `dwm.exe` via `IDCompositionAnimation`), keeping blocking VSync calls (`DCompositionWaitForCompositorClock` / `DwmFlush`) completely off Thread 1.
 3. **Background Worker Pools (MTA / `THREAD_MODE_BACKGROUND_BEGIN`)**: Dedicated IOCP thread for `ReadDirectoryChangesW` watchers, async Portal directory enumeration & icon extraction pool, Named Pipe IPC listener pool, and low-priority background Global Quick Search indexer.
 
-### 1.2 OS-Aware Attachment Algorithm (`ADR-004`, `NFR-019`)
+### 1.2 Hardware-Verified Owned Top-Level Desktop Hosting (`ADR-004`, `NFR-019`)
 
 ```mermaid
 flowchart TD
-    START["CreateAndAttachDesktopHost()"] --> CREATE["Create HedgesDesktopHost (WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW)"]
-    CREATE --> FIND["FindWindow('Progman', 'Program Manager')"]
-    FIND --> BUILD{"Windows 11 24H2+ (OS Build >= 26100)?"}
-
-    BUILD -- "Yes (Win11 24H2+)" --> FIND_W["Locate Progman's SHELLDLL_DefView & Wallpaper WorkerW children"]
-    FIND_W --> PARENT1["SetParent(HedgesDesktopHost, Progman) + WS_CHILD"]
-    PARENT1 --> ZORDER1["SetWindowPos(SWP_ASYNCWINDOWPOS): place strictly above wallpaper WorkerW / Wallpaper Engine"]
-
-    BUILD -- "No (Win10 / Win11 <= 23H2)" --> FIND_DEF2["Locate SHELLDLL_DefView host (Progman or WorkerW)"]
-    FIND_DEF2 --> PARENT2["SetParent(HedgesDesktopHost, parentOf(SHELLDLL_DefView))"]
-    PARENT2 --> ZORDER2["SetWindowPos(SWP_ASYNCWINDOWPOS): anchor cleanly on desktop layer"]
-
-    ZORDER1 --> DCOMP["Bind IDCompositionDesktopDevice::CreateTargetForHwnd AFTER SetParent"]
-    ZORDER2 --> DCOMP
+    START["CreateAndAttachDesktopHost()"] --> CREATE["Create top-level WS_POPUP HedgesDesktopHost (WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, IDC_ARROW)"]
+    CREATE --> FIND["Discover Progman, SHELLDLL_DefView, SysListView32 & WorkerW"]
+    FIND --> OWNER["SetWindowLongPtr(GWL_HWNDPARENT, desktopOwner) — Owner, NOT cross-process WS_CHILD"]
+    OWNER --> ZORDER["SetWindowPos(HWND_BOTTOM) + WM_WINDOWPOSCHANGING clamp to HWND_BOTTOM"]
+    ZORDER --> DCOMP["Bind IDCompositionDesktopDevice::CreateTargetForHwnd (Succeeds natively!)"]
     DCOMP --> HIDE_LV["Record Explorer Flags & Hide Native SysListView32 via ShowWindow(SW_HIDE)"]
-    HIDE_LV --> WATCH["Register TaskbarCreated + Watchdog for Explorer Crash Recovery (NFR-009)"]
+    HIDE_LV --> WATCH["Handle TaskbarCreated to re-bind owner & re-hide SysListView32 (NFR-009)"]
 ```
 
-- **Cross-Process `SetParent` Deadlock Protection**: Because parenting a `WS_CHILD` window to `Progman` (owned by `explorer.exe`) implicitly links Win32 input queues, `hedges-host.exe` **never** issues synchronous `SendMessage` calls to `Progman`, `WorkerW`, or `SHELLDLL_DefView`—using exclusively `SendMessageTimeoutW(..., SMTO_ABORTIFHUNG)` and `SetWindowPos(..., SWP_ASYNCWINDOWPOS)`.
+- **Why Owned Top-Level `WS_POPUP` (Verified in Spike 2.0 on Windows 11 25H2 `10.0.26200.0`)**: Cross-process `SetParent(WS_CHILD)` to `Progman` fails `CreateTargetForHwnd` with `DCOMPOSITION_ERROR_ACCESS_DENIED` and causes `AttachThreadInput` deadlocks. Keeping `HedgesDesktopHost` as a true top-level window owned by `Progman`/`WorkerW` via `GWL_HWNDPARENT` and clamped to `HWND_BOTTOM` eliminates input-queue coupling, preserves native DirectComposition, stays behind all normal apps, survives `Win+D`, and requires zero synchronous `SendMessage` calls to `Progman`.
 - **Non-Destructive Native `SysListView32` Hiding (`NFR-032`)**:
   - Hedges reads the user's native Explorer flags via `SHGetSetSettings` (`SSF_HIDEICONS`, `SSF_AUTOARRANGE`, `SSF_DOUBLECLICKINWEBVIEW`) and **never mutates `SSF_HIDEICONS` in the registry** while running (so an abnormal termination never leaves desktop icons permanently hidden across reboots).
   - Instead, if native icons were visible, Hedges hides `SysListView32` solely via `ShowWindow(hSysListView, SW_HIDE)` and restores it via `ShowWindow(hSysListView, SW_SHOW)` on Pause (`FR-115`), exit, or Uninstall (`FR-120`).
   - Native icon positions are captured via public COM (`IShellWindows` → `SWC_DESKTOP` → `IFolderView::GetItemPosition`, with `RPC_E_CALL_REJECTED` retry backoff) and stored alongside each monitor's DPI/origin metadata (`LayoutSnapshot.captureMonitorDpis`) since `GetItemPosition` returns physical pixels. On restore, `IFolderView::SelectAndPositionItems` runs only when `SSF_AUTOARRANGE` is disabled.
-- **Mandatory Milestone 2 Validation Spike**: Prior to full rendering implementation, a dedicated Win10 + Win11 24H2+ spike validates `SetParent` + `WS_EX_NOREDIRECTIONBITMAP` + child `WorkerW` Z-order + `Win+D` / `Win+M` Show Desktop behavior + keyboard focus (`FR-020`, `FR-031`, `FR-044`).
 
 ### 1.3 `explorer.exe` Crash & Restart Recovery (`NFR-009`)
-When `explorer.exe` crashes or restarts, `win32k` **synchronously destroys `Progman` and all cross-process `WS_CHILD` windows** before `TaskbarCreated` fires. Therefore:
-1. `HedgesDesktopHost` treats unexpected `WM_DESTROY` / invalid parent HWND as an Explorer-loss event—immediately tearing down its DirectComposition target and surfaces while keeping `Hedges.Core` domain state untouched.
-2. Upon receiving `RegisterWindowMessage("TaskbarCreated")` (or via a lightweight disconnected-state poll with exponential backoff during crash loops, `UC-21` E1), Hedges waits for the new `Progman` + `SHELLDLL_DefView`, **recreates `HedgesDesktopHost` from scratch**, rebinds DirectComposition, re-hides `SysListView32`, and repaints all containers within **≤ 2.0 seconds** (`NFR-009`).
+Because `HedgesDesktopHost` is an owned top-level window (not a `WS_CHILD` of `Progman`), it survives `explorer.exe` termination cleanly without forced HWND destruction:
+1. Upon receiving `RegisterWindowMessage("TaskbarCreated")` after `explorer.exe` restarts, Hedges re-discovers the new `Progman`, `SHELLDLL_DefView`, and `SysListView32` handles.
+2. Hedges re-binds `GWL_HWNDPARENT` to the new desktop owner, re-applies `ShowWindow(sysListView, SW_HIDE)` if native icons were visible, and re-asserts `HWND_BOTTOM` within **≤ 2.0 seconds** (`NFR-009`) without losing any DirectComposition surfaces or domain state.
 
 ---
 

@@ -84,13 +84,10 @@ flowchart TB
 
 ---
 
-### ADR-004: Dual-Path Desktop Parenting Across Windows 10 & Windows 11 24H2+
-- **Status**: Accepted *(Rev 1.1)*
-- **Decision**: Implement an OS-build-aware desktop attachment strategy anchored on an **`OleInitialize` STA UI thread**:
-  - **Windows 11 24H2+ (Build ≥ 26100)**: Host `HedgesDesktopHost` (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW`) as a child of `Progman`, explicitly Z-ordered above `Progman`'s wallpaper `WorkerW` child (and third-party wallpaper children `NFR-023`) while suppressing native `SysListView32` via `ShowWindow(SW_HIDE)` (never mutating `SSF_HIDEICONS` in registry).
-  - **Windows 10 (1903+) & Windows 11 ≤ 23H2**: Attach cleanly relative to `SHELLDLL_DefView`'s host (`Progman` or `WorkerW`) using the identical non-destructive hiding model.
-  - **Crash Recovery**: Expect forcible `win32k` HWND destruction on `explorer.exe` crash and recreate `HedgesDesktopHost` + DirectComposition target cleanly from `Hedges.Core` state within **≤ 2.0 s** (`NFR-009`).
-- **Mandatory Spike**: Validate `SetParent` + `WS_EX_NOREDIRECTIONBITMAP` + Win11 24H2 child `WorkerW` Z-order + `Win+D` + keyboard focus in an early Milestone 2 Win10/Win11 24H2 spike before building full rendering. Detailed in [02-windows-desktop-and-shell-integration.md](02-windows-desktop-and-shell-integration.md).
+### ADR-004: Owned Top-Level Desktop Hosting Across Windows 10 & Windows 11 24H2/25H2+
+- **Status**: Accepted & Hardware-Verified *(Spike 2.0 passed on Windows 11 25H2 `10.0.26200.0` dual-monitor negative-X)*
+- **Decision**: Host `HedgesDesktopHost` on an **`OleInitialize` STA UI thread** as a **true top-level `WS_POPUP` window** (`WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`, `hCursor = IDC_ARROW`) owned by the Windows desktop host (`Progman` on Win11 24H2+, or `SHELLDLL_DefView`'s `WorkerW`/`Progman` on Win10–Win11 23H2) via `SetWindowLongPtr(GWL_HWNDPARENT, owner)` and clamped strictly to `HWND_BOTTOM` in `WM_WINDOWPOSCHANGING`—suppressing native `SysListView32` via `ShowWindow(SW_HIDE)` (never mutating `SSF_HIDEICONS` in registry).
+- **Rationale**: Cross-process `SetParent(WS_CHILD)` to `Progman` causes `IDCompositionDesktopDevice::CreateTargetForHwnd` to fail with `DCOMPOSITION_ERROR_ACCESS_DENIED` and links input queues (`AttachThreadInput`). Using an owned top-level `WS_POPUP` window lets DirectComposition bind natively, eliminates Explorer input-queue deadlocks, survives `Win+D` (Show Desktop), and works cleanly across Windows 10, Windows 11 24H2, and Windows 11 25H2 (`10.0.26200.0`). Detailed in [02-windows-desktop-and-shell-integration.md](02-windows-desktop-and-shell-integration.md).
 
 ---
 
