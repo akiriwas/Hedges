@@ -52,6 +52,18 @@ internal static class Program
         if (!createdNew)
             return CliExitCodes.Success;
 
+        var logPath = Path.Combine(AppContext.BaseDirectory, "spike-diagnostics.log");
+        Action<string> log = msg =>
+        {
+            try { File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss.fff}] {msg}{Environment.NewLine}"); }
+            catch { }
+        };
+        if (spikeMode)
+        {
+            try { File.WriteAllText(logPath, $"=== Hedges Spike 2.0 Diagnostics ==={Environment.NewLine}"); }
+            catch { }
+        }
+
         var dataDir = ResolveDataDirectory();
         var store = new AtomicFileStore(dataDir);
         var loaded = store.LoadWorkspaceOrDefault();
@@ -59,21 +71,28 @@ internal static class Program
         var stateMachine = new DesktopStateMachine();
         stateMachine.SetQuickHide(workspace.IsQuickHidden);
 
-        using var desktopWindow = new DesktopHostWindow();
-        using var dcomp = new DirectCompositionHost();
+        using var desktopWindow = new DesktopHostWindow(log);
+        using var dcomp = new DirectCompositionHost(log);
 
         desktopWindow.HostCreatedOrRecreated += hwnd =>
         {
             if (dcomp.InitializeForHwnd(hwnd) && spikeMode)
             {
-                dcomp.RenderSampleSpikeContainer(xPx: 64, yPx: 64, widthPx: 360, heightPx: 260, cornerRadiusPx: 14);
+                dcomp.RenderSampleSpikeContainer(xPx: 80, yPx: 80, widthPx: 380, heightPx: 260, cornerRadiusPx: 14);
             }
         };
 
-        desktopWindow.ExplorerLost += () => dcomp.ReleaseDeviceResources();
+        desktopWindow.ExplorerLost += () =>
+        {
+            log("ExplorerLost event received — releasing DComp resources.");
+            dcomp.ReleaseDeviceResources();
+        };
 
         if (!desktopWindow.CreateAndAttach())
+        {
+            log("CreateAndAttach returned false — exiting.");
             return CliExitCodes.RuntimeError;
+        }
 
         // Live preview undo checkpoint bound to duplex Settings pipe session (Arch 04 §3.2).
         StyleProfile? activePreviewCheckpoint = null;

@@ -23,6 +23,8 @@ RegisterWindowMessageW
 GetModuleHandleW
 GetSystemMetrics
 WM_DESTROY
+WM_WINDOWPOSCHANGING
+WINDOWPOS
 
 // Shell, OLE, Known Folders & Explorer flags
 OleInitialize

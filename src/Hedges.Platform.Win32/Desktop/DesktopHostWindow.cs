@@ -15,8 +15,15 @@ public readonly record struct DesktopHostHandles(
     bool IsWindows1124H2OrLater);
 
 /// <summary>
-/// Dual-path Win10 / Win11 24H2+ Progman desktop parenting &amp; Explorer crash recovery host (ADR-004, Arch 02 §1, Spike 2.0).
-/// Never mutates SSF_HIDEICONS in registry (uses ShowWindow SW_HIDE) and never issues synchronous SendMessage to Progman.
+/// Dual-path Win10 / Win11 24H2+ Desktop Host Window (Spike 2.0 Rev 2):
+/// Uses a true top-level WS_POPUP window (WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
+/// owned by the desktop shell host via GWLP_HWNDPARENT and clamped to HWND_BOTTOM.
+///
+/// Why owned top-level instead of cross-process SetParent(WS_CHILD):
+/// 1. DirectComposition CreateTargetForHwnd requires a top-level HWND owned by the calling process (otherwise E_ACCESSDENIED).
+/// 2. Eliminates cross-process AttachThreadInput deadlocks with explorer.exe.
+/// 3. Survives Win+D (Show Desktop) because Windows raises the desktop host together with its owned windows.
+/// 4. Works consistently on Windows 10, Windows 11 23H2, and Windows 11 24H2+.
 /// </summary>
 public sealed unsafe class DesktopHostWindow : IDisposable
 {
@@ -26,6 +33,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     private static DesktopHostWindow? s_activeInstance;
 
     private readonly uint _taskbarCreatedMsg;
+    private readonly Action<string>? _log;
     private bool _disposed;
     private bool _nativeListViewHiddenByUs;
     private ExplorerDesktopFlags _recordedExplorerFlags = new(false, false, true);
@@ -35,8 +43,9 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     public event Action<nint>? HostCreatedOrRecreated;
     public event Action? ExplorerLost;
 
-    public DesktopHostWindow()
+    public DesktopHostWindow(Action<string>? log = null)
     {
+        _log = log;
         _taskbarCreatedMsg = PInvoke.RegisterWindowMessage("TaskbarCreated");
     }
 
@@ -86,12 +95,10 @@ public sealed unsafe class DesktopHostWindow : IDisposable
 
         if (is24H2)
         {
-            // Win11 24H2+: WorkerW (wallpaper surface) is a direct child of Progman alongside SHELLDLL_DefView.
             workerW = FindChildByClass(progman, "WorkerW");
         }
         else if (defView == HWND.Null)
         {
-            // Win10 / Win11 <= 23H2: SHELLDLL_DefView may be hosted inside a top-level WorkerW.
             DefViewSearchState search = default;
             PInvoke.EnumWindows(&FindDefViewEnumCallback, new LPARAM((nint)(&search)));
             defView = search.DefView;
@@ -108,23 +115,21 @@ public sealed unsafe class DesktopHostWindow : IDisposable
             is24H2);
     }
 
-    /// <summary>
-    /// Creates HedgesDesktopHost (WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW), parents it cleanly under Progman/WorkerW,
-    /// and hides SysListView32 non-destructively via ShowWindow(SW_HIDE).
-    /// </summary>
     public bool CreateAndAttach()
     {
         RegisterWindowClassOnce();
         _recordedExplorerFlags = ReadExplorerDesktopFlags();
         CurrentHandles = DiscoverDesktopHandles();
 
-        if (CurrentHandles.ProgmanHwnd == nint.Zero)
-            return false;
+        _log?.Invoke($"OS={Environment.OSVersion.Version}, IsWin11_24H2={CurrentHandles.IsWindows1124H2OrLater}, " +
+                     $"Progman=0x{CurrentHandles.ProgmanHwnd:X}, DefView=0x{CurrentHandles.ShellDefViewHwnd:X}, " +
+                     $"SysListView=0x{CurrentHandles.SysListViewHwnd:X}, WorkerW=0x{CurrentHandles.WallpaperWorkerWHwnd:X}");
 
         int vLeft = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_XVIRTUALSCREEN);
         int vTop = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_YVIRTUALSCREEN);
         int vWidth = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXVIRTUALSCREEN);
         int vHeight = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYVIRTUALSCREEN);
+        _log?.Invoke($"VirtualScreen=({vLeft},{vTop} {vWidth}x{vHeight})");
 
         HMODULE hInstance = PInvoke.GetModuleHandle((PCWSTR)null);
         s_activeInstance = this;
@@ -146,44 +151,46 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         }
 
         if (hwnd == HWND.Null)
+        {
+            _log?.Invoke($"CreateWindowEx FAILED, LastError={Marshal.GetLastWin32Error()}");
             return false;
+        }
 
         Hwnd = (nint)hwnd.Value;
+        _log?.Invoke($"Created top-level HedgesDesktopHost HWND=0x{Hwnd:X}");
 
-        // Attach to Progman (Win11 24H2+) or parent of SHELLDLL_DefView (Win10 / Win11 <= 23H2).
-        HWND targetParent = CurrentHandles.IsWindows1124H2OrLater
-            ? new HWND((void*)CurrentHandles.ProgmanHwnd)
+        // Set desktop owner (NOT WS_CHILD!) via GWLP_HWNDPARENT so DirectComposition works natively
+        // and the window survives Win+D Show Desktop alongside Progman/WorkerW.
+        nint desktopOwner = CurrentHandles.IsWindows1124H2OrLater
+            ? CurrentHandles.ProgmanHwnd
             : (CurrentHandles.WallpaperWorkerWHwnd != nint.Zero
-                ? new HWND((void*)CurrentHandles.WallpaperWorkerWHwnd)
-                : new HWND((void*)CurrentHandles.ProgmanHwnd));
+                ? CurrentHandles.WallpaperWorkerWHwnd
+                : CurrentHandles.ProgmanHwnd);
 
-        nint style = PInvoke.GetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE);
-        style = (style & ~unchecked((nint)(uint)WINDOW_STYLE.WS_POPUP)) | unchecked((nint)(uint)WINDOW_STYLE.WS_CHILD);
-        PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE, style);
-        PInvoke.SetParent(hwnd, targetParent);
+        if (desktopOwner != nint.Zero)
+        {
+            PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_HWNDPARENT, desktopOwner);
+            _log?.Invoke($"Set GWLP_HWNDPARENT owner=0x{desktopOwner:X}");
+        }
 
-        // Asynchronous Z-order positioning (never synchronous SendMessage to Progman!).
-        HWND insertAfter = CurrentHandles.IsWindows1124H2OrLater && CurrentHandles.ShellDefViewHwnd != nint.Zero
-            ? new HWND((void*)CurrentHandles.ShellDefViewHwnd)
-            : new HWND(null); // HWND_TOP
-
+        // Anchor strictly at HWND_BOTTOM (right above Progman, behind all normal app windows).
         PInvoke.SetWindowPos(
             hwnd,
-            insertAfter,
-            0, 0, vWidth, vHeight,
-            SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW | SET_WINDOW_POS_FLAGS.SWP_ASYNCWINDOWPOS);
+            new HWND((void*)1), // HWND_BOTTOM
+            vLeft, vTop, vWidth, vHeight,
+            SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
 
         if (!_recordedExplorerFlags.HideIcons && CurrentHandles.SysListViewHwnd != nint.Zero)
         {
             PInvoke.ShowWindow(new HWND((void*)CurrentHandles.SysListViewHwnd), SHOW_WINDOW_CMD.SW_HIDE);
             _nativeListViewHiddenByUs = true;
+            _log?.Invoke("Hid native SysListView32 via ShowWindow(SW_HIDE)");
         }
 
         HostCreatedOrRecreated?.Invoke(Hwnd);
         return true;
     }
 
-    /// <summary>Restores native SysListView32 visibility cleanly (FR-115 Pause, FR-120 Uninstall, NFR-032).</summary>
     public void RestoreNativeDesktopIcons()
     {
         if (_nativeListViewHiddenByUs && CurrentHandles.SysListViewHwnd != nint.Zero)
@@ -197,7 +204,6 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         }
     }
 
-    /// <summary>Headless restoration helper invoked by hedges-host.exe --uninstall-restore.</summary>
     public static void ForceRestoreNativeDesktopOnUninstall()
     {
         var flags = ReadExplorerDesktopFlags();
@@ -250,17 +256,37 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         var inst = s_activeInstance;
         if (inst is not null)
         {
+            if (msg == PInvoke.WM_WINDOWPOSCHANGING && lParam.Value != 0)
+            {
+                // Clamp desktop host strictly to HWND_BOTTOM so clicking it never raises it over normal apps.
+                var wp = (WINDOWPOS*)lParam.Value;
+                wp->hwndInsertAfter = new HWND((void*)1); // HWND_BOTTOM
+                return new LRESULT(0);
+            }
+
             if (msg == inst._taskbarCreatedMsg && inst._taskbarCreatedMsg != 0)
             {
-                // Explorer restarted: recreate desktop host from scratch (Arch 02 §1.3, NFR-009).
-                inst.Hwnd = nint.Zero;
-                inst.CreateAndAttach();
+                inst._log?.Invoke("TaskbarCreated received — re-discovering desktop handles & re-binding owner.");
+                inst.CurrentHandles = DiscoverDesktopHandles();
+                nint owner = inst.CurrentHandles.IsWindows1124H2OrLater
+                    ? inst.CurrentHandles.ProgmanHwnd
+                    : (inst.CurrentHandles.WallpaperWorkerWHwnd != nint.Zero
+                        ? inst.CurrentHandles.WallpaperWorkerWHwnd
+                        : inst.CurrentHandles.ProgmanHwnd);
+                if (owner != nint.Zero)
+                    PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_HWNDPARENT, owner);
+                if (!inst._recordedExplorerFlags.HideIcons && inst.CurrentHandles.SysListViewHwnd != nint.Zero)
+                {
+                    PInvoke.ShowWindow(new HWND((void*)inst.CurrentHandles.SysListViewHwnd), SHOW_WINDOW_CMD.SW_HIDE);
+                    inst._nativeListViewHiddenByUs = true;
+                }
+                PInvoke.SetWindowPos(hwnd, new HWND((void*)1), 0, 0, 0, 0,
+                    SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
                 return new LRESULT(0);
             }
 
             if (msg == PInvoke.WM_DESTROY)
             {
-                // On explorer.exe crash, win32k forcibly destroys cross-process WS_CHILD HWNDs.
                 if (!inst._disposed)
                 {
                     inst.Hwnd = nint.Zero;
@@ -273,7 +299,6 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
-    /// <summary>Runs the Win32 STA message pump on Thread 1 until WM_QUIT (Arch 02 §1.1).</summary>
     public static void RunMessageLoop()
     {
         MSG msg;
