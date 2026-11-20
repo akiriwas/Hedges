@@ -78,7 +78,16 @@ internal static class Program
         {
             if (dcomp.InitializeForHwnd(hwnd) && spikeMode)
             {
-                dcomp.RenderSampleSpikeContainer(xPx: 80, yPx: 80, widthPx: 380, heightPx: 260, cornerRadiusPx: 14);
+                // Draw on the PRIMARY monitor (origin = -VirtualLeftPx, -VirtualTopPx inside the virtual-desktop host window)
+                float primaryX = -desktopWindow.VirtualLeftPx + 80f;
+                float primaryY = -desktopWindow.VirtualTopPx + 80f;
+                dcomp.RenderSampleSpikeContainer(xPx: primaryX, yPx: primaryY, widthPx: 400, heightPx: 260, cornerRadiusPx: 14);
+
+                // If there is a monitor left/above primary (negative virtual origin), also draw a second card there!
+                if (desktopWindow.VirtualLeftPx < 0 || desktopWindow.VirtualTopPx < 0)
+                {
+                    dcomp.RenderSampleSpikeContainer(xPx: 80f, yPx: 80f, widthPx: 400, heightPx: 260, cornerRadiusPx: 14);
+                }
             }
         };
 

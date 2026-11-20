@@ -39,6 +39,8 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     private ExplorerDesktopFlags _recordedExplorerFlags = new(false, false, true);
 
     public nint Hwnd { get; private set; }
+    public int VirtualLeftPx { get; private set; }
+    public int VirtualTopPx { get; private set; }
     public DesktopHostHandles CurrentHandles { get; private set; }
     public event Action<nint>? HostCreatedOrRecreated;
     public event Action? ExplorerLost;
@@ -129,7 +131,9 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         int vTop = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_YVIRTUALSCREEN);
         int vWidth = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXVIRTUALSCREEN);
         int vHeight = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYVIRTUALSCREEN);
-        _log?.Invoke($"VirtualScreen=({vLeft},{vTop} {vWidth}x{vHeight})");
+        VirtualLeftPx = vLeft;
+        VirtualTopPx = vTop;
+        _log?.Invoke($"VirtualScreen=({vLeft},{vTop} {vWidth}x{vHeight}), PrimaryOriginInHost=({-vLeft},{-vTop})");
 
         HMODULE hInstance = PInvoke.GetModuleHandle((PCWSTR)null);
         s_activeInstance = this;
@@ -236,6 +240,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         if (s_classRegistered) return;
 
         HMODULE hInstance = PInvoke.GetModuleHandle((PCWSTR)null);
+        HCURSOR arrowCursor = PInvoke.LoadCursor(HINSTANCE.Null, PInvoke.IDC_ARROW);
         fixed (char* cls = WindowClassName)
         {
             var wc = new WNDCLASSEXW
@@ -243,6 +248,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
                 cbSize = (uint)sizeof(WNDCLASSEXW),
                 lpfnWndProc = &StaticWndProc,
                 hInstance = new HINSTANCE(hInstance.Value),
+                hCursor = arrowCursor,
                 lpszClassName = cls
             };
             PInvoke.RegisterClassEx(wc);

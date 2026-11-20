@@ -22,6 +22,8 @@ SendMessageTimeoutW
 RegisterWindowMessageW
 GetModuleHandleW
 GetSystemMetrics
+LoadCursorW
+IDC_ARROW
 WM_DESTROY
 WM_WINDOWPOSCHANGING
 WINDOWPOS
