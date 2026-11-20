@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Hedges.Ipc.Contracts</RootNamespace>
+    <AssemblyName>Hedges.Ipc.Contracts</AssemblyName>
+  </PropertyGroup>
+</Project>
