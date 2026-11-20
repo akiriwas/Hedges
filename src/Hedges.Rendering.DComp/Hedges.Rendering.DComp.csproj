@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <Platforms>x64;ARM64</Platforms>
+    <PlatformTarget Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</PlatformTarget>
+    <RootNamespace>Hedges.Rendering.DComp</RootNamespace>
+    <AssemblyName>Hedges.Rendering.DComp</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <ProjectReference Include="..\Hedges.Core\Hedges.Core.csproj" />
+    <ProjectReference Include="..\Hedges.Platform.Win32\Hedges.Platform.Win32.csproj" />
+  </ItemGroup>
+</Project>

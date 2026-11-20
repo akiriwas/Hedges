@@ -1,0 +1,64 @@
+// Desktop parenting, window lifecycle & messaging
+FindWindowW
+FindWindowExW
+EnumWindows
+CreateWindowExW
+DestroyWindow
+RegisterClassExW
+DefWindowProcW
+SetParent
+GetParent
+SetWindowPos
+SetWindowLongPtrW
+GetWindowLongPtrW
+ShowWindow
+IsWindow
+GetMessageW
+TranslateMessage
+DispatchMessageW
+PostQuitMessage
+PostMessageW
+SendMessageTimeoutW
+RegisterWindowMessageW
+GetModuleHandleW
+GetSystemMetrics
+WM_DESTROY
+
+// Shell, OLE, Known Folders & Explorer flags
+OleInitialize
+OleUninitialize
+CoTaskMemFree
+SHGetKnownFolderIDList
+SHGetSetSettings
+SSF_MASK
+SHQueryUserNotificationState
+SHAppBarMessage
+ABM_GETSTATE
+ABM_GETTASKBARPOS
+ABS_AUTOHIDE
+ABE_LEFT
+ABE_TOP
+ABE_RIGHT
+ABE_BOTTOM
+SystemParametersInfoW
+HIGHCONTRASTW
+
+// Monitors & Per-Monitor DPI v2
+EnumDisplayMonitors
+GetMonitorInfoW
+MONITORINFOEXW
+MONITORINFOF_PRIMARY
+GetDpiForMonitor
+MonitorFromWindow
+
+// Named Pipe IPC w/ SDDL (PIPE_REJECT_REMOTE_CLIENTS + Medium-IL SACL)
+CreateNamedPipeW
+ConnectNamedPipe
+DisconnectNamedPipe
+ConvertStringSecurityDescriptorToSecurityDescriptorW
+LocalFree
+CloseHandle
+
+// Global hotkeys
+RegisterHotKey
+UnregisterHotKey

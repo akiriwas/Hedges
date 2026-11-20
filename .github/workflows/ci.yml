@@ -8,7 +8,7 @@ on:
 
 jobs:
   core-tests:
-    name: Core Unit Tests (${{ matrix.os }})
+    name: Core Unit Tests & Full Solution Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -21,5 +21,42 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore & Test (Release)
-        run: dotnet test Hedges.sln --configuration Release --verbosity normal
+      - name: Build Full Solution (Release, AOT Analyzers)
+        run: dotnet build Hedges.sln --configuration Release
+
+      - name: Run Hedges.Core.Tests
+        run: dotnet test tests/Hedges.Core.Tests/Hedges.Core.Tests.csproj --configuration Release --no-build --verbosity normal
+
+  windows-nativeaot:
+    name: Windows NativeAOT Publish & NFR-001 Size Gate (${{ matrix.rid }})
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        rid: [ win-x64, win-arm64 ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish hedges-host.exe (NativeAOT ${{ matrix.rid }})
+        run: dotnet publish src/Hedges.Host/Hedges.Host.csproj -c Release -r ${{ matrix.rid }} -o artifacts/${{ matrix.rid }}
+
+      - name: Publish hedges.exe (NativeAOT ${{ matrix.rid }})
+        run: dotnet publish src/Hedges.Cli/Hedges.Cli.csproj -c Release -r ${{ matrix.rid }} -o artifacts/${{ matrix.rid }}
+
+      - name: Enforce NFR-001 Binary Payload Size Gate (<= 25 MB)
+        shell: pwsh
+        run: |
+          $hostSize = (Get-Item "artifacts/${{ matrix.rid }}/hedges-host.exe").Length
+          $cliSize  = (Get-Item "artifacts/${{ matrix.rid }}/hedges.exe").Length
+          $totalMb  = [math]::Round(($hostSize + $cliSize) / 1MB, 2)
+          Write-Host "hedges-host.exe: $([math]::Round($hostSize / 1MB, 2)) MB"
+          Write-Host "hedges.exe:      $([math]::Round($cliSize / 1MB, 2)) MB"
+          Write-Host "Combined (${{ matrix.rid }}): $totalMb MB (NFR-001 Limit: 25 MB)"
+          if (($hostSize + $cliSize) -gt (25 * 1024 * 1024)) {
+            Write-Error "NFR-001 FAILED: Combined payload ($totalMb MB) exceeds 25 MB limit!"
+            exit 1
+          }
