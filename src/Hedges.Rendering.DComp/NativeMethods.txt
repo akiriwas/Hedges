@@ -2,6 +2,7 @@ CreateDXGIFactory2
 D3D11CreateDevice
 D3D11_SDK_VERSION
 D2D1CreateFactory
+DWriteCreateFactory
 DCompositionCreateDevice2
 IDXGIFactory6
 IDXGIAdapter1
@@ -11,6 +12,9 @@ ID2D1Factory2
 ID2D1Device1
 ID2D1DeviceContext
 ID2D1SolidColorBrush
+ID2D1Bitmap
+IDWriteFactory
+IDWriteTextFormat
 IDCompositionDesktopDevice
 IDCompositionTarget
 IDCompositionVisual2

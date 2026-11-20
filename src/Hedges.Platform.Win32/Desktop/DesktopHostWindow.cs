@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Hedges.Core.Domain;
+using Hedges.Platform.Win32.Input;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.UI.Shell;
@@ -14,21 +15,18 @@ public readonly record struct DesktopHostHandles(
     nint WallpaperWorkerWHwnd,
     bool IsWindows1124H2OrLater);
 
+public readonly record struct DesktopPointerInfo(int X, int Y, bool AltHeld);
+
 /// <summary>
-/// Dual-path Win10 / Win11 24H2+ Desktop Host Window (Spike 2.0 Rev 2):
-/// Uses a true top-level WS_POPUP window (WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)
-/// owned by the desktop shell host via GWLP_HWNDPARENT and clamped to HWND_BOTTOM.
-///
-/// Why owned top-level instead of cross-process SetParent(WS_CHILD):
-/// 1. DirectComposition CreateTargetForHwnd requires a top-level HWND owned by the calling process (otherwise E_ACCESSDENIED).
-/// 2. Eliminates cross-process AttachThreadInput deadlocks with explorer.exe.
-/// 3. Survives Win+D (Show Desktop) because Windows raises the desktop host together with its owned windows.
-/// 4. Works consistently on Windows 10, Windows 11 23H2, and Windows 11 24H2+.
+/// Hardware-verified Win10 / Win11 24H2/25H2+ Desktop Host Window (ADR-004):
+/// Owned top-level WS_POPUP window (GWLP_HWNDPARENT = Progman/WorkerW, clamped to HWND_BOTTOM, CS_DBLCLKS, IDC_ARROW),
+/// forwarding pointer, double-click, right-drag, wheel, theme-change, and System Tray events to the controller.
 /// </summary>
 public sealed unsafe class DesktopHostWindow : IDisposable
 {
     private const string WindowClassName = "HedgesDesktopHostClass";
     private const int Windows1124H2Build = 26100;
+    public const uint WmRequestRender = PInvoke.WM_USER + 100;
 
     private static DesktopHostWindow? s_activeInstance;
 
@@ -41,9 +39,24 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     public nint Hwnd { get; private set; }
     public int VirtualLeftPx { get; private set; }
     public int VirtualTopPx { get; private set; }
+    public int VirtualWidthPx { get; private set; }
+    public int VirtualHeightPx { get; private set; }
     public DesktopHostHandles CurrentHandles { get; private set; }
+
     public event Action<nint>? HostCreatedOrRecreated;
+    public event Action? ExplorerRestarted;
     public event Action? ExplorerLost;
+    public event Action<DesktopPointerInfo>? LeftButtonDown;
+    public event Action<DesktopPointerInfo>? LeftButtonUp;
+    public event Action<DesktopPointerInfo>? LeftDoubleClick;
+    public event Action<DesktopPointerInfo>? RightButtonDown;
+    public event Action<DesktopPointerInfo>? RightButtonUp;
+    public event Action<DesktopPointerInfo>? PointerMove;
+    public event Action<int, int, int>? MouseWheel;
+    public event Action? TrayRightClick;
+    public event Action? TrayLeftClick;
+    public event Action? SystemThemeChanged;
+    public event Action? RenderRequested;
 
     public DesktopHostWindow(Action<string>? log = null)
     {
@@ -133,6 +146,8 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         int vHeight = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYVIRTUALSCREEN);
         VirtualLeftPx = vLeft;
         VirtualTopPx = vTop;
+        VirtualWidthPx = vWidth;
+        VirtualHeightPx = vHeight;
         _log?.Invoke($"VirtualScreen=({vLeft},{vTop} {vWidth}x{vHeight}), PrimaryOriginInHost=({-vLeft},{-vTop})");
 
         HMODULE hInstance = PInvoke.GetModuleHandle((PCWSTR)null);
@@ -163,8 +178,6 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         Hwnd = (nint)hwnd.Value;
         _log?.Invoke($"Created top-level HedgesDesktopHost HWND=0x{Hwnd:X}");
 
-        // Set desktop owner (NOT WS_CHILD!) via GWLP_HWNDPARENT so DirectComposition works natively
-        // and the window survives Win+D Show Desktop alongside Progman/WorkerW.
         nint desktopOwner = CurrentHandles.IsWindows1124H2OrLater
             ? CurrentHandles.ProgmanHwnd
             : (CurrentHandles.WallpaperWorkerWHwnd != nint.Zero
@@ -177,35 +190,59 @@ public sealed unsafe class DesktopHostWindow : IDisposable
             _log?.Invoke($"Set GWLP_HWNDPARENT owner=0x{desktopOwner:X}");
         }
 
-        // Anchor strictly at HWND_BOTTOM (right above Progman, behind all normal app windows).
         PInvoke.SetWindowPos(
             hwnd,
             new HWND((void*)1), // HWND_BOTTOM
             vLeft, vTop, vWidth, vHeight,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
 
-        if (!_recordedExplorerFlags.HideIcons && CurrentHandles.SysListViewHwnd != nint.Zero)
-        {
-            PInvoke.ShowWindow(new HWND((void*)CurrentHandles.SysListViewHwnd), SHOW_WINDOW_CMD.SW_HIDE);
-            _nativeListViewHiddenByUs = true;
-            _log?.Invoke("Hid native SysListView32 via ShowWindow(SW_HIDE)");
-        }
+        SetNativeDesktopIconsHidden(true);
 
         HostCreatedOrRecreated?.Invoke(Hwnd);
         return true;
     }
 
-    public void RestoreNativeDesktopIcons()
+    public void SetNativeDesktopIconsHidden(bool hide)
     {
-        if (_nativeListViewHiddenByUs && CurrentHandles.SysListViewHwnd != nint.Zero)
+        if (CurrentHandles.SysListViewHwnd == nint.Zero) return;
+        var lv = new HWND((void*)CurrentHandles.SysListViewHwnd);
+        if (!PInvoke.IsWindow(lv)) return;
+
+        if (hide)
         {
-            var lv = new HWND((void*)CurrentHandles.SysListViewHwnd);
-            if (PInvoke.IsWindow(lv))
+            if (!_recordedExplorerFlags.HideIcons)
             {
-                PInvoke.ShowWindow(lv, SHOW_WINDOW_CMD.SW_SHOW);
+                PInvoke.ShowWindow(lv, SHOW_WINDOW_CMD.SW_HIDE);
+                _nativeListViewHiddenByUs = true;
             }
+        }
+        else if (_nativeListViewHiddenByUs)
+        {
+            PInvoke.ShowWindow(lv, SHOW_WINDOW_CMD.SW_SHOW);
             _nativeListViewHiddenByUs = false;
         }
+    }
+
+    public void SetHostVisible(bool visible)
+    {
+        if (Hwnd == nint.Zero) return;
+        PInvoke.ShowWindow(new HWND((void*)Hwnd), visible ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
+    }
+
+    public void CapturePointer()
+    {
+        if (Hwnd != nint.Zero) PInvoke.SetCapture(new HWND((void*)Hwnd));
+    }
+
+    public static void ReleasePointer() => PInvoke.ReleaseCapture();
+
+    public static void RequestQuit() => PInvoke.PostQuitMessage(0);
+
+    /// <summary>Thread-safe marshal from background IPC threads onto Thread 1 STA message loop.</summary>
+    public void PostRenderRequest()
+    {
+        if (Hwnd != nint.Zero)
+            PInvoke.PostMessage(new HWND((void*)Hwnd), WmRequestRender, 0, 0);
     }
 
     public static void ForceRestoreNativeDesktopOnUninstall()
@@ -246,6 +283,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
             var wc = new WNDCLASSEXW
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW),
+                style = WNDCLASS_STYLES.CS_DBLCLKS,
                 lpfnWndProc = &StaticWndProc,
                 hInstance = new HINSTANCE(hInstance.Value),
                 hCursor = arrowCursor,
@@ -256,6 +294,15 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         s_classRegistered = true;
     }
 
+    private static DesktopPointerInfo MakePointerArgs(LPARAM lParam)
+    {
+        int raw = unchecked((int)(nint)lParam.Value);
+        int x = (short)(raw & 0xFFFF);
+        int y = (short)((raw >> 16) & 0xFFFF);
+        bool alt = (PInvoke.GetKeyState((int)Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_MENU) & 0x8000) != 0;
+        return new DesktopPointerInfo(x, y, alt);
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
     private static LRESULT StaticWndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
     {
@@ -264,15 +311,24 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         {
             if (msg == PInvoke.WM_WINDOWPOSCHANGING && lParam.Value != 0)
             {
-                // Clamp desktop host strictly to HWND_BOTTOM so clicking it never raises it over normal apps.
                 var wp = (WINDOWPOS*)lParam.Value;
                 wp->hwndInsertAfter = new HWND((void*)1); // HWND_BOTTOM
                 return new LRESULT(0);
             }
 
+            if (msg == TrayIconService.WmTrayCallback)
+            {
+                uint trayEvent = unchecked((uint)(nint)lParam.Value);
+                if (trayEvent == PInvoke.WM_RBUTTONUP)
+                    inst.TrayRightClick?.Invoke();
+                else if (trayEvent == PInvoke.WM_LBUTTONUP)
+                    inst.TrayLeftClick?.Invoke();
+                return new LRESULT(0);
+            }
+
             if (msg == inst._taskbarCreatedMsg && inst._taskbarCreatedMsg != 0)
             {
-                inst._log?.Invoke("TaskbarCreated received — re-discovering desktop handles & re-binding owner.");
+                inst._log?.Invoke("TaskbarCreated received — re-binding desktop owner & tray icon.");
                 inst.CurrentHandles = DiscoverDesktopHandles();
                 nint owner = inst.CurrentHandles.IsWindows1124H2OrLater
                     ? inst.CurrentHandles.ProgmanHwnd
@@ -281,24 +337,55 @@ public sealed unsafe class DesktopHostWindow : IDisposable
                         : inst.CurrentHandles.ProgmanHwnd);
                 if (owner != nint.Zero)
                     PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_HWNDPARENT, owner);
-                if (!inst._recordedExplorerFlags.HideIcons && inst.CurrentHandles.SysListViewHwnd != nint.Zero)
-                {
-                    PInvoke.ShowWindow(new HWND((void*)inst.CurrentHandles.SysListViewHwnd), SHOW_WINDOW_CMD.SW_HIDE);
-                    inst._nativeListViewHiddenByUs = true;
-                }
+                inst.SetNativeDesktopIconsHidden(true);
                 PInvoke.SetWindowPos(hwnd, new HWND((void*)1), 0, 0, 0, 0,
                     SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
+                inst.ExplorerRestarted?.Invoke();
                 return new LRESULT(0);
             }
 
-            if (msg == PInvoke.WM_DESTROY)
+            switch (msg)
             {
-                if (!inst._disposed)
+                case PInvoke.WM_LBUTTONDOWN:
+                    inst.LeftButtonDown?.Invoke(MakePointerArgs(lParam));
+                    return new LRESULT(0);
+                case PInvoke.WM_LBUTTONUP:
+                    inst.LeftButtonUp?.Invoke(MakePointerArgs(lParam));
+                    return new LRESULT(0);
+                case PInvoke.WM_LBUTTONDBLCLK:
+                    inst.LeftDoubleClick?.Invoke(MakePointerArgs(lParam));
+                    return new LRESULT(0);
+                case PInvoke.WM_RBUTTONDOWN:
+                    inst.RightButtonDown?.Invoke(MakePointerArgs(lParam));
+                    return new LRESULT(0);
+                case PInvoke.WM_RBUTTONUP:
+                    inst.RightButtonUp?.Invoke(MakePointerArgs(lParam));
+                    return new LRESULT(0);
+                case PInvoke.WM_MOUSEMOVE:
+                    inst.PointerMove?.Invoke(MakePointerArgs(lParam));
+                    return new LRESULT(0);
+                case PInvoke.WM_MOUSEWHEEL:
                 {
-                    inst.Hwnd = nint.Zero;
-                    inst.ExplorerLost?.Invoke();
+                    int raw = unchecked((int)(nint)lParam.Value);
+                    int screenX = (short)(raw & 0xFFFF);
+                    int screenY = (short)((raw >> 16) & 0xFFFF);
+                    int delta = (short)((unchecked((uint)(nuint)wParam.Value) >> 16) & 0xFFFF);
+                    inst.MouseWheel?.Invoke(screenX - inst.VirtualLeftPx, screenY - inst.VirtualTopPx, delta);
+                    return new LRESULT(0);
                 }
-                return new LRESULT(0);
+                case PInvoke.WM_SETTINGCHANGE:
+                    inst.SystemThemeChanged?.Invoke();
+                    return new LRESULT(0);
+                case WmRequestRender:
+                    inst.RenderRequested?.Invoke();
+                    return new LRESULT(0);
+                case PInvoke.WM_DESTROY:
+                    if (!inst._disposed)
+                    {
+                        inst.Hwnd = nint.Zero;
+                        inst.ExplorerLost?.Invoke();
+                    }
+                    return new LRESULT(0);
             }
         }
 
@@ -319,7 +406,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        RestoreNativeDesktopIcons();
+        SetNativeDesktopIconsHidden(false);
         if (Hwnd != nint.Zero)
         {
             var hwnd = new HWND((void*)Hwnd);

@@ -4,6 +4,8 @@ using Hedges.Core.Persistence;
 using Hedges.Core.StateMachine;
 using Hedges.Ipc.Contracts;
 using Hedges.Platform.Win32.Desktop;
+using Hedges.Platform.Win32.Display;
+using Hedges.Platform.Win32.Input;
 using Hedges.Platform.Win32.Ipc;
 using Hedges.Rendering.DComp;
 
@@ -11,8 +13,8 @@ namespace Hedges.Host;
 
 /// <summary>
 /// Multi-mode NativeAOT GUI executable (ADR-002):
-/// - default: Resident desktop host (hedges-host.exe)
-/// - --spike: Spike 2.0 Win10/Win11 24H2 Progman + DirectComposition validation harness
+/// - default: Interactive Tier 1 MVP Desktop Organizer (hedges-host.exe)
+/// - --spike: Minimal Spike 2.0 sample card harness
 /// - --settings: Isolated on-demand Control Center process (exits to 0 MB idle RAM)
 /// - --uninstall-restore: Headless native desktop restoration for WiX v5 MSI &amp; Portable Mode
 /// </summary>
@@ -42,7 +44,6 @@ internal static class Program
         if (!createdNew)
             return CliExitCodes.Success;
 
-        // Milestone 3 wires the native WebView2Loader.dll + [GeneratedComInterface] host window here (ADR-003).
         return CliExitCodes.Success;
     }
 
@@ -52,17 +53,14 @@ internal static class Program
         if (!createdNew)
             return CliExitCodes.Success;
 
-        var logPath = Path.Combine(AppContext.BaseDirectory, "spike-diagnostics.log");
+        var logPath = Path.Combine(AppContext.BaseDirectory, "hedges-host.log");
         Action<string> log = msg =>
         {
             try { File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss.fff}] {msg}{Environment.NewLine}"); }
             catch { }
         };
-        if (spikeMode)
-        {
-            try { File.WriteAllText(logPath, $"=== Hedges Spike 2.0 Diagnostics ==={Environment.NewLine}"); }
-            catch { }
-        }
+        try { File.WriteAllText(logPath, $"=== Hedges Host Startup ({(spikeMode ? "Spike" : "Interactive MVP")}) ==={Environment.NewLine}"); }
+        catch { }
 
         var dataDir = ResolveDataDirectory();
         var store = new AtomicFileStore(dataDir);
@@ -73,27 +71,39 @@ internal static class Program
 
         using var desktopWindow = new DesktopHostWindow(log);
         using var dcomp = new DirectCompositionHost(log);
+        using var tray = new TrayIconService();
+        var display = new DisplayTopologyService();
+
+        InteractiveDesktopController? controller = spikeMode
+            ? null
+            : new InteractiveDesktopController(workspace, stateMachine, store, desktopWindow, dcomp, display, tray, log);
+
+        if (controller is not null)
+            desktopWindow.RenderRequested += controller.RenderNow;
 
         desktopWindow.HostCreatedOrRecreated += hwnd =>
         {
-            if (dcomp.InitializeForHwnd(hwnd) && spikeMode)
+            tray.Install(hwnd);
+            if (!dcomp.InitializeForHwnd(hwnd)) return;
+
+            if (spikeMode)
             {
-                // Draw on the PRIMARY monitor (origin = -VirtualLeftPx, -VirtualTopPx inside the virtual-desktop host window)
                 float primaryX = -desktopWindow.VirtualLeftPx + 80f;
                 float primaryY = -desktopWindow.VirtualTopPx + 80f;
-                dcomp.RenderSampleSpikeContainer(xPx: primaryX, yPx: primaryY, widthPx: 400, heightPx: 260, cornerRadiusPx: 14);
-
-                // If there is a monitor left/above primary (negative virtual origin), also draw a second card there!
+                dcomp.RenderSampleSpikeContainer(primaryX, primaryY, 400, 260, 14);
                 if (desktopWindow.VirtualLeftPx < 0 || desktopWindow.VirtualTopPx < 0)
-                {
-                    dcomp.RenderSampleSpikeContainer(xPx: 80f, yPx: 80f, widthPx: 400, heightPx: 260, cornerRadiusPx: 14);
-                }
+                    dcomp.RenderSampleSpikeContainer(80f, 80f, 400, 260, 14);
+            }
+            else if (controller is not null)
+            {
+                controller.BootstrapDesktopItemsIfEmpty();
+                controller.RenderNow();
             }
         };
 
         desktopWindow.ExplorerLost += () =>
         {
-            log("ExplorerLost event received — releasing DComp resources.");
+            log("ExplorerLost received — releasing DComp resources.");
             dcomp.ReleaseDeviceResources();
         };
 
@@ -103,19 +113,23 @@ internal static class Program
             return CliExitCodes.RuntimeError;
         }
 
-        // Live preview undo checkpoint bound to duplex Settings pipe session (Arch 04 §3.2).
         StyleProfile? activePreviewCheckpoint = null;
 
         var ipcServer = new HardenedNamedPipeServer(
-            handler: (req, _) => Task.FromResult(DispatchIpc(req, workspace, stateMachine, store, ref activePreviewCheckpoint)),
+            handler: (req, _) =>
+            {
+                var resp = DispatchIpc(req, workspace, stateMachine, store, ref activePreviewCheckpoint);
+                if (!spikeMode) desktopWindow.PostRenderRequest();
+                return Task.FromResult(resp);
+            },
             onSessionDisconnected: _ =>
             {
                 if (activePreviewCheckpoint is not null)
                 {
-                    // Auto-revert uncommitted live preview if Settings crashes (FR-079, Arch 04 §3.2).
                     var idx = workspace.StyleProfiles.FindIndex(p => p.Id == activePreviewCheckpoint.Id);
                     if (idx >= 0) workspace.StyleProfiles[idx] = activePreviewCheckpoint;
                     activePreviewCheckpoint = null;
+                    if (!spikeMode) desktopWindow.PostRenderRequest();
                 }
             });
 
@@ -124,7 +138,6 @@ internal static class Program
         using var readyEvent = new EventWaitHandle(false, EventResetMode.ManualReset, HardenedNamedPipeServer.GetHostReadyEventName());
         readyEvent.Set();
 
-        // Standard Win32 STA message pump runs on Thread 1 until WM_QUIT.
         DesktopHostWindow.RunMessageLoop();
 
         ipcServer.DisposeAsync().AsTask().GetAwaiter().GetResult();

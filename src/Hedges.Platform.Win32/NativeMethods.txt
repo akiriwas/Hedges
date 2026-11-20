@@ -1,4 +1,4 @@
-// Desktop parenting, window lifecycle & messaging
+// Desktop parenting, window lifecycle, pointer & messaging
 FindWindowW
 FindWindowExW
 EnumWindows
@@ -23,16 +23,42 @@ RegisterWindowMessageW
 GetModuleHandleW
 GetSystemMetrics
 LoadCursorW
+LoadIconW
 IDC_ARROW
+IDI_APPLICATION
+WNDCLASS_STYLES
 WM_DESTROY
 WM_WINDOWPOSCHANGING
+WM_LBUTTONDOWN
+WM_LBUTTONUP
+WM_LBUTTONDBLCLK
+WM_RBUTTONDOWN
+WM_RBUTTONUP
+WM_MOUSEMOVE
+WM_MOUSEWHEEL
+WM_COMMAND
+WM_USER
+WM_SETTINGCHANGE
 WINDOWPOS
+SetCapture
+ReleaseCapture
+SetForegroundWindow
+GetCursorPos
+GetKeyState
+VIRTUAL_KEY
+CreatePopupMenu
+AppendMenuW
+TrackPopupMenu
+DestroyMenu
 
-// Shell, OLE, Known Folders & Explorer flags
+// Shell, OLE, Known Folders, Icons, Launch & Tray
 OleInitialize
 OleUninitialize
 CoTaskMemFree
 SHGetKnownFolderIDList
+SHGetKnownFolderPath
+FOLDERID_Desktop
+FOLDERID_PublicDesktop
 SHGetSetSettings
 SSF_MASK
 SHQueryUserNotificationState
@@ -44,6 +70,23 @@ ABE_LEFT
 ABE_TOP
 ABE_RIGHT
 ABE_BOTTOM
+SHGetFileInfoW
+SHGetImageList
+SHIL_EXTRALARGE
+Windows.Win32.UI.Controls.IImageList
+ShellExecuteW
+Shell_NotifyIconW
+NOTIFYICONDATAW
+DestroyIcon
+GetIconInfo
+GetObjectW
+GetDIBits
+CreateCompatibleDC
+DeleteDC
+DeleteObject
+BITMAP
+BITMAPINFO
+BITMAPINFOHEADER
 SystemParametersInfoW
 HIGHCONTRASTW
 
