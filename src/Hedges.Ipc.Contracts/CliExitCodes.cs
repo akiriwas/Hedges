@@ -37,4 +37,16 @@ public static class IpcMethods
     public const string PreviewStylePatch = "preview.stylePatch";
     public const string PreviewCommit = "preview.commit";
     public const string PreviewRevert = "preview.revert";
+
+    public const string SettingsGetState = "settings.getState";
+    public const string SettingsUpdateGeneral = "settings.updateGeneral";
+    public const string SettingsUpdatePrivacy = "settings.updatePrivacy";
+    public const string SettingsUpdateHotkeys = "settings.updateHotkeys";
+    public const string SettingsRuleUpsert = "settings.ruleUpsert";
+    public const string SettingsRuleDelete = "settings.ruleDelete";
+    public const string SettingsSnapshotCreate = "settings.snapshotCreate";
+    public const string SettingsSnapshotRestore = "settings.snapshotRestore";
+    public const string SettingsOnboardingApply = "settings.onboardingApply";
+    public const string SettingsExportBundle = "settings.exportBundle";
+    public const string SettingsImportBundle = "settings.importBundle";
 }

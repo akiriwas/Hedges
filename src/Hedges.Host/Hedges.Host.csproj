@@ -20,5 +20,6 @@
     <ProjectReference Include="..\Hedges.Ipc.Contracts\Hedges.Ipc.Contracts.csproj" />
     <ProjectReference Include="..\Hedges.Platform.Win32\Hedges.Platform.Win32.csproj" />
     <ProjectReference Include="..\Hedges.Rendering.DComp\Hedges.Rendering.DComp.csproj" />
+    <ProjectReference Include="..\Hedges.Settings.Host\Hedges.Settings.Host.csproj" />
   </ItemGroup>
 </Project>

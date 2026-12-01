@@ -72,7 +72,106 @@ public sealed record StylePatchParams(
     float? Opacity = null,
     float? MaterialStrength = null,
     string? ThemeMode = null,
-    string? Material = null);
+    string? Material = null,
+    string? DefaultTabStyle = null,
+    bool? HideCloudBadges = null,
+    bool? HideShortcutArrows = null,
+    bool? ChameleonEnabled = null);
+
+public sealed record SortRuleSummaryDto(
+    Guid Id,
+    string Name,
+    int PriorityOrder,
+    bool Enabled,
+    string ExtensionsCsv,
+    string TargetHedgeName,
+    bool AutoCreateTarget);
+
+public sealed record SortRuleUpsertParams(
+    Guid? Id,
+    string Name,
+    string ExtensionsCsv,
+    string TargetHedgeName,
+    bool Enabled = true,
+    bool AutoCreateTarget = true);
+
+public sealed record IdTargetParams(Guid Id);
+
+public sealed record SnapshotSummaryDto(
+    string FileName,
+    string Label,
+    string Source,
+    string CapturedAtUtc);
+
+public sealed record SnapshotCreateParams(string? Label = null);
+
+public sealed record SnapshotRestoreParams(string FileName);
+
+public sealed record PrivacyUpdateParams(
+    bool Enabled,
+    bool StrictLockActive,
+    bool MaskFileNames,
+    bool MaskIconImages,
+    bool MaskContainerTitles,
+    bool UnmaskDuringPeek,
+    string RevealTrigger);
+
+public sealed record HotkeysUpdateParams(
+    string QuickHide,
+    string Peek,
+    string PrivacyToggle,
+    string GlobalQuickSearch,
+    string? GlobalPagePrevious,
+    string? GlobalPageNext);
+
+public sealed record GeneralSettingsUpdateParams(
+    bool? LaunchAtSignIn = null,
+    bool? OnboardingCompleted = null,
+    bool? IsPaused = null);
+
+public sealed record OnboardingApplyParams(
+    string Preset, // "starter" | "minimal" | "keep"
+    bool LaunchAtSignIn);
+
+public sealed record BundlePathParams(string Path);
+
+public sealed record BundleOperationResultDto(
+    bool Success,
+    string Path,
+    string Message);
+
+public sealed record ControlCenterStyleDto(
+    Guid ProfileId,
+    string ProfileName,
+    string ThemeMode,
+    string Material,
+    float MaterialStrength,
+    int CornerRadiusPx,
+    float Opacity,
+    string DefaultTabStyle,
+    bool HideCloudBadges,
+    bool HideShortcutArrows,
+    bool ChameleonEnabled);
+
+public sealed record ControlCenterSnapshotDto(
+    bool IsPaused,
+    bool IsQuickHidden,
+    bool LaunchAtSignIn,
+    bool IsPortableMode,
+    bool OnboardingCompleted,
+    string ActiveLayoutName,
+    string ActivePageName,
+    int PageCount,
+    int HedgeCount,
+    int PortalCount,
+    ControlCenterStyleDto Style,
+    PrivacyUpdateParams Privacy,
+    HotkeysUpdateParams Hotkeys,
+    IReadOnlyList<NamedSummaryDto> Layouts,
+    IReadOnlyList<NamedSummaryDto> Profiles,
+    IReadOnlyList<PortalSummaryDto> Portals,
+    IReadOnlyList<SortRuleSummaryDto> Rules,
+    IReadOnlyList<SnapshotSummaryDto> Snapshots);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -93,4 +192,20 @@ public sealed record StylePatchParams(
 [JsonSerializable(typeof(RuleMovePreviewDto))]
 [JsonSerializable(typeof(RulesRunResultDto))]
 [JsonSerializable(typeof(StylePatchParams))]
+[JsonSerializable(typeof(SortRuleSummaryDto))]
+[JsonSerializable(typeof(List<SortRuleSummaryDto>))]
+[JsonSerializable(typeof(SortRuleUpsertParams))]
+[JsonSerializable(typeof(IdTargetParams))]
+[JsonSerializable(typeof(SnapshotSummaryDto))]
+[JsonSerializable(typeof(List<SnapshotSummaryDto>))]
+[JsonSerializable(typeof(SnapshotCreateParams))]
+[JsonSerializable(typeof(SnapshotRestoreParams))]
+[JsonSerializable(typeof(PrivacyUpdateParams))]
+[JsonSerializable(typeof(HotkeysUpdateParams))]
+[JsonSerializable(typeof(GeneralSettingsUpdateParams))]
+[JsonSerializable(typeof(OnboardingApplyParams))]
+[JsonSerializable(typeof(BundlePathParams))]
+[JsonSerializable(typeof(BundleOperationResultDto))]
+[JsonSerializable(typeof(ControlCenterStyleDto))]
+[JsonSerializable(typeof(ControlCenterSnapshotDto))]
 public sealed partial class IpcJsonContext : JsonSerializerContext;

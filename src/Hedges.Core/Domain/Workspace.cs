@@ -121,6 +121,7 @@ public sealed class Workspace
     public bool IsPaused { get; set; }
     public bool IsQuickHidden { get; set; }
     public bool LaunchAtSignIn { get; set; } = true;
+    public bool OnboardingCompleted { get; set; }
     public ClickOpenMode ClickOpenMode { get; set; } = ClickOpenMode.FollowWindows;
     public int RollUpHoverDelayMs { get; set; } = 250;
     public bool RollUpExpandOnClickOnly { get; set; }

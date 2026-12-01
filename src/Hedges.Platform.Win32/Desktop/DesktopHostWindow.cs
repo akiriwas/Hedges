@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Hedges.Core.Domain;
 using Hedges.Platform.Win32.Input;
@@ -15,25 +16,29 @@ public readonly record struct DesktopHostHandles(
     nint WallpaperWorkerWHwnd,
     bool IsWindows1124H2OrLater);
 
-public readonly record struct DesktopPointerInfo(int X, int Y, bool AltHeld);
+public readonly record struct DesktopPointerInfo(int X, int Y, bool AltHeld, bool ShiftHeld = false);
 
 /// <summary>
 /// Hardware-verified Win10 / Win11 24H2/25H2+ Desktop Host Window (ADR-004):
-/// Owned top-level WS_POPUP window (GWLP_HWNDPARENT = Progman/WorkerW, clamped to HWND_BOTTOM, CS_DBLCLKS, IDC_ARROW),
-/// forwarding pointer, double-click, right-drag, wheel, theme-change, and System Tray events to the controller.
+/// Owned top-level WS_POPUP window (GWLP_HWNDPARENT = Progman/WorkerW, clamped to HWND_BOTTOM normally or
+/// HWND_TOPMOST during Peek elevation, CS_DBLCLKS, IDC_ARROW),
+/// forwarding pointer, double-click, right-drag, wheel/hwheel, hotkeys, keys, theme-change, and System Tray events.
 /// </summary>
 public sealed unsafe class DesktopHostWindow : IDisposable
 {
     private const string WindowClassName = "HedgesDesktopHostClass";
     private const int Windows1124H2Build = 26100;
     public const uint WmRequestRender = PInvoke.WM_USER + 100;
+    public const uint WmInvokeUi = PInvoke.WM_USER + 101;
 
     private static DesktopHostWindow? s_activeInstance;
 
     private readonly uint _taskbarCreatedMsg;
     private readonly Action<string>? _log;
+    private readonly ConcurrentQueue<Action> _uiQueue = new();
     private bool _disposed;
     private bool _nativeListViewHiddenByUs;
+    private bool _isPeekElevated;
     private ExplorerDesktopFlags _recordedExplorerFlags = new(false, false, true);
 
     public nint Hwnd { get; private set; }
@@ -41,6 +46,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     public int VirtualTopPx { get; private set; }
     public int VirtualWidthPx { get; private set; }
     public int VirtualHeightPx { get; private set; }
+    public bool IsPeekElevated => _isPeekElevated;
     public DesktopHostHandles CurrentHandles { get; private set; }
 
     public event Action<nint>? HostCreatedOrRecreated;
@@ -53,6 +59,10 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     public event Action<DesktopPointerInfo>? RightButtonUp;
     public event Action<DesktopPointerInfo>? PointerMove;
     public event Action<int, int, int>? MouseWheel;
+    public event Action<int, int, int>? MouseHWheel;
+    public event Action<int>? HotkeyPressed;
+    public event Action<uint>? KeyDown;
+    public event Action? CaptureLost;
     public event Action? TrayRightClick;
     public event Action? TrayLeftClick;
     public event Action? SystemThemeChanged;
@@ -196,9 +206,75 @@ public sealed unsafe class DesktopHostWindow : IDisposable
             vLeft, vTop, vWidth, vHeight,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
 
+        ApplyWorkAreaWindowRegion();
         SetNativeDesktopIconsHidden(true);
 
         HostCreatedOrRecreated?.Invoke(Hwnd);
+        return true;
+    }
+
+    /// <summary>
+    /// Clips the host HWND's Win32 hit-test region strictly to the union of all monitors' rcWork rectangles
+    /// so the Windows Taskbar &amp; System Tray can NEVER have clicks intercepted by HedgesDesktopHost.
+    /// </summary>
+    public void ApplyWorkAreaWindowRegion()
+    {
+        if (Hwnd == nint.Zero) return;
+
+        var rects = new List<RECT>();
+        var gc = GCHandle.Alloc(rects);
+        try
+        {
+            PInvoke.EnumDisplayMonitors(
+                Windows.Win32.Graphics.Gdi.HDC.Null,
+                (RECT*)null,
+                &CollectWorkAreaCallback,
+                new LPARAM(GCHandle.ToIntPtr(gc)));
+        }
+        finally
+        {
+            gc.Free();
+        }
+
+        if (rects.Count == 0) return;
+
+        Windows.Win32.Graphics.Gdi.HRGN combined = PInvoke.CreateRectRgn(0, 0, 0, 0);
+        if (combined == Windows.Win32.Graphics.Gdi.HRGN.Null) return;
+
+        foreach (var r in rects)
+        {
+            // Convert virtual screen coordinates into host-window client coordinates.
+            int l = r.left - VirtualLeftPx;
+            int t = r.top - VirtualTopPx;
+            int ri = r.right - VirtualLeftPx;
+            int b = r.bottom - VirtualTopPx;
+            var monRgn = PInvoke.CreateRectRgn(l, t, ri, b);
+            if (monRgn != Windows.Win32.Graphics.Gdi.HRGN.Null)
+            {
+                PInvoke.CombineRgn(combined, combined, monRgn, Windows.Win32.Graphics.Gdi.RGN_COMBINE_MODE.RGN_OR);
+                PInvoke.DeleteObject(new Windows.Win32.Graphics.Gdi.HGDIOBJ(monRgn.Value));
+            }
+        }
+
+        // SetWindowRgn takes ownership of 'combined' on success.
+        if (PInvoke.SetWindowRgn(new HWND((void*)Hwnd), combined, true) == 0)
+        {
+            PInvoke.DeleteObject(new Windows.Win32.Graphics.Gdi.HGDIOBJ(combined.Value));
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
+    private static BOOL CollectWorkAreaCallback(
+        Windows.Win32.Graphics.Gdi.HMONITOR hMonitor,
+        Windows.Win32.Graphics.Gdi.HDC hdc,
+        RECT* lprcMonitor,
+        LPARAM dwData)
+    {
+        var list = (List<RECT>)GCHandle.FromIntPtr(dwData.Value).Target!;
+        Windows.Win32.Graphics.Gdi.MONITORINFO mi = default;
+        mi.cbSize = (uint)sizeof(Windows.Win32.Graphics.Gdi.MONITORINFO);
+        if (PInvoke.GetMonitorInfo(hMonitor, &mi))
+            list.Add(mi.rcWork);
         return true;
     }
 
@@ -229,6 +305,59 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         PInvoke.ShowWindow(new HWND((void*)Hwnd), visible ? SHOW_WINDOW_CMD.SW_SHOWNA : SHOW_WINDOW_CMD.SW_HIDE);
     }
 
+    /// <summary>
+    /// FR-044: Elevates the host window above normal apps (yet directly BELOW the Windows Taskbar Shell_TrayWnd)
+    /// during Peek, and clamps strictly back to HWND_BOTTOM on dismiss.
+    /// </summary>
+    public void SetPeekElevated(bool elevated)
+    {
+        _isPeekElevated = elevated;
+        if (Hwnd == nint.Zero) return;
+        var hwnd = new HWND((void*)Hwnd);
+
+        HWND insertAfter;
+        if (elevated)
+        {
+            HWND taskbar = PInvoke.FindWindow("Shell_TrayWnd", (string?)null);
+            insertAfter = taskbar != HWND.Null ? taskbar : new HWND((void*)-1); // Below Taskbar, above all normal apps
+        }
+        else
+        {
+            insertAfter = new HWND((void*)1); // HWND_BOTTOM
+        }
+
+        var flags = SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE;
+        PInvoke.SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, flags);
+    }
+
+    /// <summary>Ensures the host stays strictly pinned at HWND_BOTTOM after popup menus or theme changes.</summary>
+    public void EnsureBottomZOrder()
+    {
+        if (Hwnd == nint.Zero || _isPeekElevated) return;
+        PInvoke.SetWindowPos(
+            new HWND((void*)Hwnd),
+            new HWND((void*)1), // HWND_BOTTOM
+            0, 0, 0, 0,
+            SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE);
+    }
+
+    private static bool IsPointOverTaskbarOrOutsideWorkArea(int screenX, int screenY)
+    {
+        var pt = new System.Drawing.Point(screenX, screenY);
+        var hMon = PInvoke.MonitorFromPoint(pt, Windows.Win32.Graphics.Gdi.MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
+        if (hMon == Windows.Win32.Graphics.Gdi.HMONITOR.Null)
+            return false;
+
+        Windows.Win32.Graphics.Gdi.MONITORINFO mi = default;
+        mi.cbSize = (uint)sizeof(Windows.Win32.Graphics.Gdi.MONITORINFO);
+        if (!PInvoke.GetMonitorInfo(hMon, &mi))
+            return false;
+
+        // Anything outside rcWork (e.g., Windows Taskbar & System Tray on any edge) must pass straight through!
+        var w = mi.rcWork;
+        return screenX < w.left || screenX >= w.right || screenY < w.top || screenY >= w.bottom;
+    }
+
     public void CapturePointer()
     {
         if (Hwnd != nint.Zero) PInvoke.SetCapture(new HWND((void*)Hwnd));
@@ -243,6 +372,35 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     {
         if (Hwnd != nint.Zero)
             PInvoke.PostMessage(new HWND((void*)Hwnd), WmRequestRender, 0, 0);
+    }
+
+    /// <summary>Posts a state-mutating action to execute sequentially on Thread 1 STA.</summary>
+    public void PostUiAction(Action action)
+    {
+        if (Hwnd == nint.Zero) return;
+        _uiQueue.Enqueue(action);
+        PInvoke.PostMessage(new HWND((void*)Hwnd), WmInvokeUi, 0, 0);
+    }
+
+    /// <summary>Runs a function on Thread 1 STA and awaits its result cleanly from background IPC threads.</summary>
+    public Task<T> InvokeOnUiThreadAsync<T>(Func<T> func, CancellationToken ct = default)
+    {
+        if (Hwnd == nint.Zero)
+            return Task.FromResult(func());
+
+        var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (ct.CanBeCanceled)
+            ct.Register(() => tcs.TrySetCanceled(ct));
+
+        _uiQueue.Enqueue(() =>
+        {
+            if (tcs.Task.IsCanceled) return;
+            try { tcs.TrySetResult(func()); }
+            catch (Exception ex) { tcs.TrySetException(ex); }
+        });
+
+        PInvoke.PostMessage(new HWND((void*)Hwnd), WmInvokeUi, 0, 0);
+        return tcs.Task;
     }
 
     public static void ForceRestoreNativeDesktopOnUninstall()
@@ -300,7 +458,8 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         int x = (short)(raw & 0xFFFF);
         int y = (short)((raw >> 16) & 0xFFFF);
         bool alt = (PInvoke.GetKeyState((int)Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_MENU) & 0x8000) != 0;
-        return new DesktopPointerInfo(x, y, alt);
+        bool shift = (PInvoke.GetKeyState((int)Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_SHIFT) & 0x8000) != 0;
+        return new DesktopPointerInfo(x, y, alt, shift);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvStdcall)])]
@@ -309,10 +468,43 @@ public sealed unsafe class DesktopHostWindow : IDisposable
         var inst = s_activeInstance;
         if (inst is not null)
         {
+            if (msg == PInvoke.WM_NCHITTEST)
+            {
+                int raw = unchecked((int)(nint)lParam.Value);
+                int screenX = (short)(raw & 0xFFFF);
+                int screenY = (short)((raw >> 16) & 0xFFFF);
+                if (IsPointOverTaskbarOrOutsideWorkArea(screenX, screenY))
+                {
+                    return new LRESULT(-1); // HTTRANSPARENT: never block Taskbar or System Tray clicks!
+                }
+                return new LRESULT(1); // HTCLIENT
+            }
+
+            if (msg == PInvoke.WM_MOUSEACTIVATE && !inst._isPeekElevated)
+            {
+                return new LRESULT(3); // MA_NOACTIVATE: never steal activation or disturb Z-order on desktop click
+            }
+
             if (msg == PInvoke.WM_WINDOWPOSCHANGING && lParam.Value != 0)
             {
                 var wp = (WINDOWPOS*)lParam.Value;
-                wp->hwndInsertAfter = new HWND((void*)1); // HWND_BOTTOM
+                if (inst._isPeekElevated)
+                {
+                    HWND taskbar = PInvoke.FindWindow("Shell_TrayWnd", (string?)null);
+                    wp->hwndInsertAfter = taskbar != HWND.Null ? taskbar : new HWND((void*)-1);
+                }
+                else
+                {
+                    wp->hwndInsertAfter = new HWND((void*)1); // HWND_BOTTOM
+                    wp->flags &= ~SET_WINDOW_POS_FLAGS.SWP_NOZORDER;
+                    wp->flags |= SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE;
+                }
+                return new LRESULT(0);
+            }
+
+            if (msg == PInvoke.WM_CAPTURECHANGED || msg == PInvoke.WM_CANCELMODE)
+            {
+                inst.CaptureLost?.Invoke();
                 return new LRESULT(0);
             }
 
@@ -338,6 +530,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
                 if (owner != nint.Zero)
                     PInvoke.SetWindowLongPtr(hwnd, WINDOW_LONG_PTR_INDEX.GWL_HWNDPARENT, owner);
                 inst.SetNativeDesktopIconsHidden(true);
+                inst.ApplyWorkAreaWindowRegion();
                 PInvoke.SetWindowPos(hwnd, new HWND((void*)1), 0, 0, 0, 0,
                     SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
                 inst.ExplorerRestarted?.Invoke();
@@ -373,11 +566,37 @@ public sealed unsafe class DesktopHostWindow : IDisposable
                     inst.MouseWheel?.Invoke(screenX - inst.VirtualLeftPx, screenY - inst.VirtualTopPx, delta);
                     return new LRESULT(0);
                 }
+                case PInvoke.WM_MOUSEHWHEEL:
+                {
+                    int raw = unchecked((int)(nint)lParam.Value);
+                    int screenX = (short)(raw & 0xFFFF);
+                    int screenY = (short)((raw >> 16) & 0xFFFF);
+                    int delta = (short)((unchecked((uint)(nuint)wParam.Value) >> 16) & 0xFFFF);
+                    inst.MouseHWheel?.Invoke(screenX - inst.VirtualLeftPx, screenY - inst.VirtualTopPx, delta);
+                    return new LRESULT(0);
+                }
+                case PInvoke.WM_HOTKEY:
+                    inst.HotkeyPressed?.Invoke(unchecked((int)(nuint)wParam.Value));
+                    return new LRESULT(0);
+                case PInvoke.WM_KEYDOWN:
+                    inst.KeyDown?.Invoke(unchecked((uint)(nuint)wParam.Value));
+                    return new LRESULT(0);
                 case PInvoke.WM_SETTINGCHANGE:
+                    inst.ApplyWorkAreaWindowRegion();
                     inst.SystemThemeChanged?.Invoke();
+                    return new LRESULT(0);
+                case PInvoke.WM_DISPLAYCHANGE:
+                    inst.ApplyWorkAreaWindowRegion();
+                    inst.PostRenderRequest();
                     return new LRESULT(0);
                 case WmRequestRender:
                     inst.RenderRequested?.Invoke();
+                    return new LRESULT(0);
+                case WmInvokeUi:
+                    while (inst._uiQueue.TryDequeue(out var action))
+                    {
+                        action();
+                    }
                     return new LRESULT(0);
                 case PInvoke.WM_DESTROY:
                     if (!inst._disposed)

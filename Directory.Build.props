@@ -13,5 +13,10 @@
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Deterministic>true</Deterministic>
+    <Version>0.3.0</Version>
+    <Authors>Anton Kiriwas</Authors>
+    <Copyright>Copyright (c) 2026 Anton Kiriwas</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/akiriwas</RepositoryUrl>
   </PropertyGroup>
 </Project>

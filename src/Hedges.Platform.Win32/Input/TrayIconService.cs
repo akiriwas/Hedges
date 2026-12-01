@@ -8,9 +8,20 @@ namespace Hedges.Platform.Win32.Input;
 
 public enum TrayCommandId : uint
 {
+    OpenSettings = 1000,
     ToggleQuickHide = 1001,
     TogglePause = 1002,
     CreateNewHedge = 1003,
+    CreateNewPortal = 1006,
+    TogglePrivacy = 1007,
+    TogglePeek = 1008,
+    AddDesktopPage = 1009,
+    NextDesktopPage = 1010,
+    CycleThemeMode = 1011,
+    SaveSnapshot = 1012,
+    RestoreLatestSnapshot = 1013,
+    ToggleLaunchAtSignIn = 1014,
+    QuickSearch = 1015,
     GatherOffScreen = 1004,
     RefreshDesktopItems = 1005,
     ExitHedges = 1099
@@ -74,19 +85,43 @@ public sealed unsafe class TrayIconService : IDisposable
             Install(_ownerHwnd);
     }
 
-    public static TrayCommandId? ShowContextMenu(nint ownerHwnd, bool isQuickHidden, bool isPaused)
+    public static TrayCommandId? ShowContextMenu(
+        nint ownerHwnd,
+        bool isQuickHidden,
+        bool isPaused,
+        bool isPrivacyActive = false,
+        bool isPeeking = false,
+        string themeModeLabel = "Auto",
+        int activePageNumber = 1,
+        int pageCount = 1,
+        bool launchAtSignIn = false)
     {
         HMENU menu = PInvoke.CreatePopupMenu();
         if (menu == HMENU.Null) return null;
 
         try
         {
-            AppendItem(menu, (uint)TrayCommandId.CreateNewHedge, "Create New Hedge");
-            AppendItem(menu, (uint)TrayCommandId.ToggleQuickHide, isQuickHidden ? "Restore Desktop (Quick-Hide Off)" : "Quick-Hide Desktop");
-            AppendItem(menu, (uint)TrayCommandId.TogglePause, isPaused ? "Resume Hedges" : "Pause Hedges (Show Native Desktop)");
+            AppendItem(menu, (uint)TrayCommandId.OpenSettings, "Open Control Center (Settings)...");
             PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
+            AppendItem(menu, (uint)TrayCommandId.QuickSearch, "Global Quick Search (Ctrl+Shift+Space)");
+            AppendItem(menu, (uint)TrayCommandId.CreateNewHedge, "Create New Hedge");
+            AppendItem(menu, (uint)TrayCommandId.CreateNewPortal, "Create Folder Portal...");
+            PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
+            AppendItem(menu, (uint)TrayCommandId.ToggleQuickHide, isQuickHidden ? "✓ Quick-Hide Desktop (Ctrl+Alt+H)" : "Quick-Hide Desktop (Ctrl+Alt+H)");
+            AppendItem(menu, (uint)TrayCommandId.TogglePeek, isPeeking ? "✓ Dismiss Peek Overlay (Ctrl+Alt+Space)" : "Peek Over Windows (Ctrl+Alt+Space)");
+            AppendItem(menu, (uint)TrayCommandId.TogglePrivacy, isPrivacyActive ? "✓ Privacy Mode Active (Ctrl+Alt+P)" : "Privacy Mode (Ctrl+Alt+P)");
+            AppendItem(menu, (uint)TrayCommandId.TogglePause, isPaused ? "✓ Paused — Resume Hedges" : "Pause Hedges (Show Native Desktop)");
+            PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
+            AppendItem(menu, (uint)TrayCommandId.AddDesktopPage, $"Add Desktop Page (Current: {activePageNumber}/{pageCount})");
+            if (pageCount > 1)
+                AppendItem(menu, (uint)TrayCommandId.NextDesktopPage, "Next Desktop Page (Ctrl+Alt+Right)");
+            AppendItem(menu, (uint)TrayCommandId.CycleThemeMode, $"Theme: {themeModeLabel} (Click to Cycle)");
+            AppendItem(menu, (uint)TrayCommandId.SaveSnapshot, "Save Layout Snapshot");
+            AppendItem(menu, (uint)TrayCommandId.RestoreLatestSnapshot, "Restore Latest Snapshot");
+            PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
+            AppendItem(menu, (uint)TrayCommandId.ToggleLaunchAtSignIn, launchAtSignIn ? "✓ Launch Hedges at Sign-In" : "Launch Hedges at Sign-In");
             AppendItem(menu, (uint)TrayCommandId.GatherOffScreen, "Gather Off-Screen Containers");
-            AppendItem(menu, (uint)TrayCommandId.RefreshDesktopItems, "Refresh Desktop Items");
+            AppendItem(menu, (uint)TrayCommandId.RefreshDesktopItems, "Refresh Desktop & Portals");
             PInvoke.AppendMenu(menu, MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
             AppendItem(menu, (uint)TrayCommandId.ExitHedges, "Exit Hedges (Restore Native Icons)");
 

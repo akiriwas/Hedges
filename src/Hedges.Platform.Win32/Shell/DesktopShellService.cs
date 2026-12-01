@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
+using Windows.Win32.System.Com;
 using Windows.Win32.UI.Controls;
 using Windows.Win32.UI.Shell;
 using Windows.Win32.UI.WindowsAndMessaging;
@@ -11,6 +12,20 @@ using Windows.Win32.UI.WindowsAndMessaging;
 namespace Hedges.Platform.Win32.Shell;
 
 public sealed record ExtractedIconBgra(int Width, int Height, byte[] PremultipliedBgra);
+
+public sealed record PortalDirectoryEntry(
+    string FullPath,
+    string FileName,
+    string DisplayName,
+    string Extension,
+    bool IsFolder,
+    long FileSizeBytes,
+    DateTimeOffset LastModifiedUtc,
+    bool IsCloudPlaceholder);
+
+public sealed record PortalEnumerationResult(
+    PortalHealthState Health,
+    List<PortalDirectoryEntry> Entries);
 
 /// <summary>
 /// Windows Shell enumeration, High-DPI icon extraction (zero cloud hydration per NFR-031),
@@ -128,6 +143,155 @@ public static unsafe class DesktopShellService
         {
             var res = PInvoke.ShellExecute(HWND.Null, verb, file, (PCWSTR)null, dir, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
             return (nint)res.Value > 32;
+        }
+    }
+
+    /// <summary>FR-035: Opens a Folder Portal's currently browsed directory in Windows File Explorer.</summary>
+    public static bool OpenFolderInExplorer(string directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath)) return false;
+        fixed (char* verb = "open")
+        fixed (char* exe = "explorer.exe")
+        fixed (char* args = $"\"{directoryPath}\"")
+        {
+            var res = PInvoke.ShellExecute(HWND.Null, verb, exe, args, (PCWSTR)null, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
+            return (nint)res.Value > 32;
+        }
+    }
+
+    /// <summary>FR-026 / NFR-008: Sends a file or folder safely to the Windows Recycle Bin.</summary>
+    public static bool RecycleItem(string fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullPath)) return false;
+        string doubleNull = fullPath + "\0\0";
+        fixed (char* pFrom = doubleNull)
+        {
+            var op = new SHFILEOPSTRUCTW
+            {
+                wFunc = PInvoke.FO_DELETE,
+                pFrom = pFrom,
+                fFlags = (ushort)(FILEOPERATION_FLAGS.FOF_ALLOWUNDO | FILEOPERATION_FLAGS.FOF_NOCONFIRMATION | FILEOPERATION_FLAGS.FOF_SILENT)
+            };
+            return PInvoke.SHFileOperation(&op) == 0 && !op.fAnyOperationsAborted;
+        }
+    }
+
+    /// <summary>FR-024: Opens the native Windows IFileOpenDialog folder picker (FOS_PICKFOLDERS).</summary>
+    public static string? PickFolderDialog(nint ownerHwnd)
+    {
+        IFileOpenDialog* dialog = null;
+        IShellItem* item = null;
+        PWSTR pathPtr = default;
+        try
+        {
+            Guid clsid = typeof(FileOpenDialog).GUID;
+            Guid iid = typeof(IFileOpenDialog).GUID;
+            HRESULT hr = PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&dialog);
+            if (hr.Failed || dialog is null) return null;
+
+            dialog->GetOptions(out FILEOPENDIALOGOPTIONS opts);
+            dialog->SetOptions(opts | FILEOPENDIALOGOPTIONS.FOS_PICKFOLDERS | FILEOPENDIALOGOPTIONS.FOS_FORCEFILESYSTEM | FILEOPENDIALOGOPTIONS.FOS_PATHMUSTEXIST);
+
+            fixed (char* title = "Select Folder for Hedges Portal")
+            {
+                dialog->SetTitle(title);
+            }
+
+            try
+            {
+                dialog->Show(new HWND((void*)ownerHwnd));
+            }
+            catch (COMException)
+            {
+                return null; // User cancelled (ERROR_CANCELLED)
+            }
+
+            dialog->GetResult(&item);
+            if (item is null) return null;
+
+            item->GetDisplayName(SIGDN.SIGDN_FILESYSPATH, &pathPtr);
+            return pathPtr.Value is not null ? new string(pathPtr.Value) : null;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (pathPtr.Value is not null) PInvoke.CoTaskMemFree(pathPtr.Value);
+            if (item is not null) item->Release();
+            if (dialog is not null) dialog->Release();
+        }
+    }
+
+    /// <summary>
+    /// FR-023 / FR-034 / FR-036 / NFR-031: Enumerates a live Folder Portal directory safely without hydrating
+    /// cloud-only placeholder files and reports Offline/Missing/AccessDenied health cleanly.
+    /// </summary>
+    public static PortalEnumerationResult EnumerateDirectoryEntries(
+        string directoryPath,
+        bool showHiddenFiles,
+        bool showSystemFiles)
+    {
+        if (string.IsNullOrWhiteSpace(directoryPath))
+            return new(PortalHealthState.Missing, []);
+
+        if (!Directory.Exists(directoryPath))
+        {
+            var health = directoryPath.StartsWith(@"\\", StringComparison.Ordinal)
+                ? PortalHealthState.Offline
+                : PortalHealthState.Missing;
+            return new(health, []);
+        }
+
+        var entries = new List<PortalDirectoryEntry>();
+        try
+        {
+            var dirInfo = new DirectoryInfo(directoryPath);
+            foreach (var fsi in dirInfo.EnumerateFileSystemInfos())
+            {
+                FileAttributes attrs;
+                try { attrs = fsi.Attributes; }
+                catch { continue; }
+
+                if (!showHiddenFiles && (attrs & FileAttributes.Hidden) != 0)
+                    continue;
+                if (!showSystemFiles && (attrs & FileAttributes.System) != 0)
+                    continue;
+                if (fsi.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                bool isFolder = (attrs & FileAttributes.Directory) != 0;
+                bool isCloudPlaceholder = !isFolder && CloudPlaceholderGuard.IsCloudPlaceholder((uint)attrs);
+                long size = 0;
+                if (!isFolder && fsi is FileInfo fi)
+                {
+                    try { size = fi.Length; } catch { }
+                }
+
+                DateTimeOffset modified = DateTimeOffset.MinValue;
+                try { modified = new DateTimeOffset(fsi.LastWriteTimeUtc, TimeSpan.Zero); } catch { }
+
+                entries.Add(new PortalDirectoryEntry(
+                    FullPath: fsi.FullName,
+                    FileName: fsi.Name,
+                    DisplayName: GetFriendlyDesktopLabel(fsi.Name, isFolder),
+                    Extension: isFolder ? string.Empty : fsi.Extension,
+                    IsFolder: isFolder,
+                    FileSizeBytes: size,
+                    LastModifiedUtc: modified,
+                    IsCloudPlaceholder: isCloudPlaceholder));
+            }
+
+            return new(PortalHealthState.Online, entries);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new(PortalHealthState.AccessDenied, []);
+        }
+        catch (IOException)
+        {
+            return new(PortalHealthState.Offline, []);
         }
     }
 

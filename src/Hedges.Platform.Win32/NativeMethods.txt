@@ -18,7 +18,17 @@ TranslateMessage
 DispatchMessageW
 PostQuitMessage
 PostMessageW
+SendMessageW
 SendMessageTimeoutW
+CallWindowProcW
+SetFocus
+GetWindowTextW
+GetWindowTextLengthW
+SetWindowTextW
+CreateFontW
+CreateSolidBrush
+SetTextColor
+SetBkColor
 RegisterWindowMessageW
 GetModuleHandleW
 GetSystemMetrics
@@ -29,6 +39,10 @@ IDI_APPLICATION
 WNDCLASS_STYLES
 WM_DESTROY
 WM_WINDOWPOSCHANGING
+WM_NCHITTEST
+WM_MOUSEACTIVATE
+WM_CAPTURECHANGED
+WM_CANCELMODE
 WM_LBUTTONDOWN
 WM_LBUTTONUP
 WM_LBUTTONDBLCLK
@@ -36,9 +50,20 @@ WM_RBUTTONDOWN
 WM_RBUTTONUP
 WM_MOUSEMOVE
 WM_MOUSEWHEEL
+WM_MOUSEHWHEEL
+WM_KEYDOWN
+WM_CHAR
+WM_HOTKEY
 WM_COMMAND
+WM_SETFONT
+WM_KILLFOCUS
+WM_CTLCOLOREDIT
 WM_USER
 WM_SETTINGCHANGE
+WM_DISPLAYCHANGE
+EM_SETSEL
+EN_CHANGE
+ES_AUTOHSCROLL
 WINDOWPOS
 SetCapture
 ReleaseCapture
@@ -75,6 +100,17 @@ SHGetImageList
 SHIL_EXTRALARGE
 Windows.Win32.UI.Controls.IImageList
 ShellExecuteW
+SHFileOperationW
+SHFILEOPSTRUCTW
+FO_DELETE
+FILEOPERATION_FLAGS
+CoCreateInstance
+FileOpenDialog
+IFileOpenDialog
+IShellItem
+SIGDN
+FILEOPENDIALOGOPTIONS
+CLSCTX
 Shell_NotifyIconW
 NOTIFYICONDATAW
 DestroyIcon
@@ -84,6 +120,10 @@ GetDIBits
 CreateCompatibleDC
 DeleteDC
 DeleteObject
+CreateRectRgn
+CombineRgn
+SetWindowRgn
+RGN_COMBINE_MODE
 BITMAP
 BITMAPINFO
 BITMAPINFOHEADER
@@ -97,6 +137,8 @@ MONITORINFOEXW
 MONITORINFOF_PRIMARY
 GetDpiForMonitor
 MonitorFromWindow
+MonitorFromPoint
+MONITOR_FROM_FLAGS
 
 // Named Pipe IPC w/ SDDL (PIPE_REJECT_REMOTE_CLIENTS + Medium-IL SACL)
 CreateNamedPipeW
@@ -109,3 +151,19 @@ CloseHandle
 // Global hotkeys
 RegisterHotKey
 UnregisterHotKey
+HOT_KEY_MODIFIERS
+
+// WIC Wallpaper Decoding (Arch 03 §3.1 — HDR/JXR/JPG/PNG -> sRGB 32bppPBGRA)
+CLSID_WICImagingFactory
+IWICImagingFactory
+IWICBitmapDecoder
+IWICBitmapFrameDecode
+IWICFormatConverter
+IWICBitmapScaler
+IWICBitmapSource
+GUID_WICPixelFormat32bppPBGRA
+WICDecodeOptions
+WICBitmapDitherType
+WICBitmapPaletteType
+WICBitmapInterpolationMode
+WICRect

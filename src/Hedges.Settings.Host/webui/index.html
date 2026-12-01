@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hedges Control Center</title>
+<style>
+  :root {
+    --bg: #1c1f26;
+    --bg-sidebar: #161920;
+    --bg-card: #232732;
+    --bg-card-hover: #2a2f3d;
+    --bg-input: #14171d;
+    --border: rgba(255,255,255,0.09);
+    --text: #f3f6fb;
+    --text-muted: #9aa5b8;
+    --accent: #38bdf8;
+    --accent-hover: #60cdff;
+    --accent-text: #09131c;
+    --danger: #f87171;
+    --success: #4ade80;
+    --warn: #fbbf24;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f3f5f9;
+      --bg-sidebar: #e9edf4;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f7f9fc;
+      --bg-input: #ffffff;
+      --border: rgba(15,23,42,0.12);
+      --text: #0f172a;
+      --text-muted: #556072;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --accent-text: #ffffff;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+  @media (forced-colors: active) {
+    :root { --border: ButtonText; }
+    .card, .btn, input, select { border: 1px solid ButtonText; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; font-size: 14px; background: var(--bg); color: var(--text); overflow: hidden; }
+  .shell { display: grid; grid-template-columns: 230px 1fr; height: 100vh; }
+  aside { background: var(--bg-sidebar); border-right: 1px solid var(--border); padding: 18px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .brand { padding: 4px 12px 16px; display: flex; align-items: center; gap: 10px; }
+  .brand-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #22c55e); display: grid; place-items: center; font-weight: 800; color: #08121a; font-size: 15px; }
+  .brand-title { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); }
+  .nav-btn { width: 100%; text-align: left; background: transparent; border: none; color: var(--text-muted); padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 500; display: flex; align-items: center; gap: 10px; transition: background 0.12s, color 0.12s; }
+  .nav-btn:hover { background: var(--bg-card); color: var(--text); }
+  .nav-btn.active { background: var(--bg-card); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  .sidebar-footer { margin-top: auto; padding: 12px; font-size: 11.5px; color: var(--text-muted); border-top: 1px solid var(--border); }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-right: 6px; }
+  .status-dot.offline { background: var(--danger); }
+
+  main { display: flex; flex-direction: column; overflow: hidden; }
+  .topbar { padding: 18px 28px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .topbar h1 { margin: 0; font-size: 20px; font-weight: 650; }
+  .content { flex: 1; overflow-y: auto; padding: 20px 28px 36px; display: flex; flex-direction: column; gap: 16px; }
+  .panel { display: none; flex-direction: column; gap: 16px; }
+  .panel.active { display: flex; }
+
+  .preview-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 16px; border-radius: var(--radius); background: rgba(56,189,248,0.14); border: 1px solid var(--accent); }
+  .preview-banner.visible { display: flex; }
+
+  .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { margin: 0; font-size: 14.5px; font-weight: 650; }
+  .card-sub { margin: -6px 0 2px; font-size: 12.5px; color: var(--text-muted); }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .stat { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .stat-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .stat-lbl { font-size: 12px; color: var(--text-muted); }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; }
+  .row-left { display: flex; flex-direction: column; gap: 2px; }
+  .row-title { font-weight: 550; }
+  .row-desc { font-size: 12px; color: var(--text-muted); }
+  .inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  input[type="text"], input[type="number"], select {
+    background: var(--bg-input); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 10px; font-size: 13px; min-width: 150px;
+  }
+  input[type="range"] { width: 180px; accent-color: var(--accent); cursor: pointer; }
+  input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
+
+  .btn { background: var(--bg-card-hover); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer; transition: background 0.12s; }
+  .btn:hover { background: rgba(255,255,255,0.12); }
+  .btn-primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-danger { color: var(--danger); border-color: rgba(248,113,113,0.35); }
+  .btn-danger:hover { background: rgba(248,113,113,0.12); }
+
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg-input); border: 1px solid var(--border); }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(56,189,248,0.18); color: var(--accent); font-weight: 600; }
+  .toast { position: fixed; bottom: 18px; right: 24px; background: var(--bg-card); border: 1px solid var(--accent); color: var(--text); padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.18s; }
+  .toast.show { opacity: 1; }
+  .preset-card { cursor: pointer; text-align: left; background: var(--bg-input); border: 2px solid var(--border); border-radius: 10px; padding: 14px; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
+  .preset-card.selected { border-color: var(--accent); background: rgba(56,189,248,0.10); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-muted); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside role="tablist" aria-label="Hedges Control Center Sections">
+    <div class="brand">
+      <div class="brand-mark">H</div>
+      <div>
+        <div class="brand-title">Hedges</div>
+        <div class="brand-sub">Control Center</div>
+      </div>
+    </div>
+    <button class="nav-btn active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+    <button class="nav-btn" data-tab="appearance" role="tab" aria-selected="false">Appearance &amp; Live Preview</button>
+    <button class="nav-btn" data-tab="portals" role="tab" aria-selected="false">Portals &amp; Layouts</button>
+    <button class="nav-btn" data-tab="rules" role="tab" aria-selected="false">Auto-Organize Rules</button>
+    <button class="nav-btn" data-tab="privacy" role="tab" aria-selected="false">Privacy &amp; Hotkeys</button>
+    <button class="nav-btn" data-tab="snapshots" role="tab" aria-selected="false">Snapshots &amp; Bundles</button>
+    <button class="nav-btn" data-tab="onboarding" role="tab" aria-selected="false">Setup Wizard</button>
+    <button class="nav-btn" data-tab="about" role="tab" aria-selected="false">About</button>
+    <div class="sidebar-footer">
+      <div><span id="connDot" class="status-dot"></span><span id="connText">Connecting...</span></div>
+      <div id="modeBadge" style="margin-top:4px;">0 MB idle when closed</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1 id="pageTitle">Overview</h1>
+      <div class="inline">
+        <button class="btn" id="btnRefresh">Refresh</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div id="previewBanner" class="preview-banner" role="status">
+        <div><strong>Live Preview Active</strong> — Desktop visuals are updated live. Closing without Apply auto-reverts safely.</div>
+        <div class="inline">
+          <button class="btn" id="btnPreviewRevert">Revert</button>
+          <button class="btn btn-primary" id="btnPreviewCommit">Apply Changes</button>
+        </div>
+      </div>
+
+      <!-- OVERVIEW -->
+      <section id="panel-overview" class="panel active">
+        <div class="grid-4">
+          <div class="stat"><div class="stat-lbl">Hedges</div><div class="stat-val" id="statHedges">0</div></div>
+          <div class="stat"><div class="stat-lbl">Folder Portals</div><div class="stat-val" id="statPortals">0</div></div>
+          <div class="stat"><div class="stat-lbl">Desktop Pages</div><div class="stat-val" id="statPages">1</div></div>
+          <div class="stat"><div class="stat-lbl">Active Layout</div><div class="stat-val" id="statLayout" style="font-size:16px;">Default</div></div>
+        </div>
+
+        <div class="card">
+          <h2>Quick Desktop Controls</h2>
+          <div class="inline">
+            <button class="btn btn-primary" id="btnToggleQuickHide">Toggle Quick-Hide</button>
+            <button class="btn" id="btnTogglePeek">Toggle Peek Overlay</button>
+            <button class="btn" id="btnTogglePrivacy">Toggle Privacy Lock</button>
+            <button class="btn" id="btnTogglePause">Pause / Resume Hedges</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Startup &amp; Behavior</h2>
+          <div class="row">
+            <div class="row-left">
+              <div class="row-title">Launch Hedges at Windows Sign-In</div>
+              <div class="row-desc">Registers under HKCU\Run (zero UAC required; disabled automatically in Portable Mode).</div>
+            </div>
+            <input type="checkbox" id="chkLaunchAtSignIn" />
+          </div>
+        </div>
+      </section>
+
+      <!-- APPEARANCE & LIVE PREVIEW -->
+      <section id="panel-appearance" class="panel">
+        <div class="card">
+          <h2>Style Profile &amp; Theme</h2>
+          <div class="card-sub">Adjust any control to preview changes live on your desktop via duplex IPC (FR-079).</div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Active Style Profile</div></div>
+            <select id="selProfile"></select>
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Theme Mode</div></div>
+            <select id="selThemeMode">
+              <option value="Auto">Auto (Follow Windows)</option>
+              <option value="Dark">Dark</option>
+              <option value="Light">Light</option>
+              <option value="Classic">Classic</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Backdrop Material</div></div>
+            <select id="selMaterial">
+              <option value="Mica">Mica</option>
+              <option value="MicaAlt">Mica Alt</option>
+              <option value="Acrylic">Acrylic</option>
+              <option value="BlurBehind">Blur Behind</option>
+              <option value="Solid">Solid</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Default Tab Stack Style</div></div>
+            <select id="selTabStyle">
+              <option value="Rounded">Rounded</option>
+              <option value="Segmented">Segmented</option>
+              <option value="Flat">Flat</option>
+              <option value="MenuOnly">Menu Only</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Geometry, Opacity &amp; Icon Polish</h2>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Corner Radius (<span id="lblRadius">12</span> px)</div></div>
+            <input type="range" id="rngRadius" min="0" max="24" step="1" value="12" />
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Container Opacity (<span id="lblOpacity">85</span>%)</div></div>
+            <input type="range" id="rngOpacity" min="25" max="100" step="1" value="85" />
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Material Strength (<span id="lblMatStrength">80</span>%)</div></div>
+            <input type="range" id="rngMatStrength" min="0" max="100" step="5" value="80" />
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Chameleon Idle Fade</div><div class="row-desc">Fade containers smoothly when desktop is idle; wake on hover.</div></div>
+            <input type="checkbox" id="chkChameleon" />
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Hide Cloud Sync Badges</div><div class="row-desc">Registry-free badge suppression for OneDrive/Dropbox icons (FR-077).</div></div>
+            <input type="checkbox" id="chkHideCloud" />
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Hide Shortcut Arrows</div></div>
+            <input type="checkbox" id="chkHideArrows" />
+          </div>
+        </div>
+      </section>
+
+      <!-- PORTALS & LAYOUTS -->
+      <section id="panel-portals" class="panel">
+        <div class="card">
+          <h2>Create Live Folder Portal</h2>
+          <div class="inline">
+            <input type="text" id="txtPortalPath" placeholder="e.g. C:\Users\You\Downloads" style="flex:1; min-width:260px;" />
+            <label class="inline" style="font-size:12.5px;"><input type="checkbox" id="chkPortalCreateDir" /> Create if missing</label>
+            <button class="btn btn-primary" id="btnCreatePortal">Add Portal</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Active Folder Portals</h2>
+          <div id="portalList" class="list"></div>
+        </div>
+
+        <div class="card">
+          <h2>Saved Layouts</h2>
+          <div id="layoutList" class="list"></div>
+        </div>
+      </section>
+
+      <!-- AUTO-ORGANIZE RULES -->
+      <section id="panel-rules" class="panel">
+        <div class="card">
+          <h2>Add Auto-Organization Rule</h2>
+          <div class="card-sub">Rules evaluate top-to-bottom (first match wins) with safe-save protection (FR-098).</div>
+          <div class="grid-2">
+            <input type="text" id="txtRuleName" placeholder="Rule Name (e.g. PDFs to Docs)" />
+            <input type="text" id="txtRuleExts" placeholder="Extensions CSV (e.g. .pdf, .docx)" />
+            <input type="text" id="txtRuleTarget" placeholder="Target Hedge Name (e.g. Documents)" />
+            <div class="inline">
+              <label class="inline" style="font-size:12.5px;"><input type="checkbox" id="chkRuleAutoCreate" checked /> Auto-create Hedge</label>
+              <button class="btn btn-primary" id="btnAddRule">Add Rule</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="padding:0;">
+            <h2>Configured Rules</h2>
+            <div class="inline">
+              <button class="btn" id="btnRulesDryRun">Dry-Run Preview</button>
+              <button class="btn btn-primary" id="btnRulesRun">Run Rules Now</button>
+            </div>
+          </div>
+          <div id="rulesList" class="list"></div>
+          <div id="rulesPreviewBox" style="display:none; margin-top:8px;">
+            <div class="row-title" style="margin-bottom:6px;" id="rulesPreviewSummary"></div>
+            <table>
+              <thead><tr><th>Item</th><th>Target Hedge</th><th>Matched Rule</th></tr></thead>
+              <tbody id="rulesPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRIVACY & HOTKEYS -->
+      <section id="panel-privacy" class="panel">
+        <div class="card">
+          <h2>Privacy Mode Policy (FR-042 – FR-049)</h2>
+          <div class="row"><div class="row-left"><div class="row-title">Enable Privacy Mode</div></div><input type="checkbox" id="chkPrivEnabled" /></div>
+          <div class="row"><div class="row-left"><div class="row-title">Strict Privacy Lock</div><div class="row-desc">Keep items masked across Desktop, Roll-Up, and Peek until explicitly unlocked.</div></div><input type="checkbox" id="chkPrivStrict" /></div>
+          <div class="row"><div class="row-left"><div class="row-title">Mask File Names</div></div><input type="checkbox" id="chkPrivNames" /></div>
+          <div class="row"><div class="row-left"><div class="row-title">Mask Icon Images</div></div><input type="checkbox" id="chkPrivIcons" /></div>
+          <div class="row"><div class="row-left"><div class="row-title">Mask Container Titles</div></div><input type="checkbox" id="chkPrivTitles" /></div>
+          <div class="row"><div class="row-left"><div class="row-title">Unmask During Peek</div><div class="row-desc">Off by default for screen-sharing safety.</div></div><input type="checkbox" id="chkPrivPeek" /></div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Auto-Reveal Trigger</div></div>
+            <select id="selRevealTrigger">
+              <option value="DesktopActive">When Desktop Focused</option>
+              <option value="MouseOverContainer">On Hover Container</option>
+              <option value="MouseOverItem">On Hover Item</option>
+              <option value="StrictLockOnly">Strict Lock Only</option>
+            </select>
+          </div>
+          <div><button class="btn btn-primary" id="btnSavePrivacy">Save Privacy Settings</button></div>
+        </div>
+
+        <div class="card">
+          <h2>Global Hotkeys</h2>
+          <div class="grid-2">
+            <div><div class="row-desc">Quick-Hide Desktop</div><input type="text" id="hkQuickHide" style="width:100%;margin-top:4px;" /></div>
+            <div><div class="row-desc">Peek Overlay</div><input type="text" id="hkPeek" style="width:100%;margin-top:4px;" /></div>
+            <div><div class="row-desc">Privacy Mode Toggle</div><input type="text" id="hkPrivacy" style="width:100%;margin-top:4px;" /></div>
+            <div><div class="row-desc">Global Quick Search</div><input type="text" id="hkSearch" style="width:100%;margin-top:4px;" /></div>
+            <div><div class="row-desc">Previous Desktop Page</div><input type="text" id="hkPagePrev" style="width:100%;margin-top:4px;" /></div>
+            <div><div class="row-desc">Next Desktop Page</div><input type="text" id="hkPageNext" style="width:100%;margin-top:4px;" /></div>
+          </div>
+          <div><button class="btn btn-primary" id="btnSaveHotkeys">Save &amp; Re-Register Hotkeys</button></div>
+        </div>
+      </section>
+
+      <!-- SNAPSHOTS & PORTABLE BUNDLES -->
+      <section id="panel-snapshots" class="panel">
+        <div class="card">
+          <h2>Layout Snapshots (FR-103)</h2>
+          <div class="inline">
+            <input type="text" id="txtSnapLabel" placeholder="Snapshot label (optional)" style="flex:1;" />
+            <button class="btn btn-primary" id="btnCreateSnap">Create Manual Snapshot</button>
+          </div>
+          <div id="snapList" class="list" style="margin-top:6px;"></div>
+        </div>
+
+        <div class="card">
+          <h2>Portable Configuration Bundle (.hedges.zip — FR-116)</h2>
+          <div class="card-sub">Export or import your full workspace, layouts, style profiles, and custom assets in one archive.</div>
+          <div class="inline">
+            <input type="text" id="txtBundlePath" placeholder="e.g. C:\Users\You\Desktop\my-setup.hedges.zip" style="flex:1; min-width:260px;" />
+            <button class="btn" id="btnExportBundle">Export Bundle</button>
+            <button class="btn btn-primary" id="btnImportBundle">Import Bundle</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FIRST-RUN ONBOARDING -->
+      <section id="panel-onboarding" class="panel">
+        <div class="card">
+          <h2>Welcome to Hedges — Desktop Setup Wizard (FR-111)</h2>
+          <div class="card-sub">All your desktop files stay safely in their native Windows Desktop folder. Choose how you'd like to start:</div>
+          <div class="grid-2">
+            <button type="button" class="preset-card selected" data-preset="starter">
+              <strong>Smart Starter Hedges (Recommended)</strong>
+              <span class="row-desc">Auto-groups your existing desktop items into Folders, Applications, and Files &amp; Documents.</span>
+            </button>
+            <button type="button" class="preset-card" data-preset="minimal">
+              <strong>Minimal Single Hedge</strong>
+              <span class="row-desc">Starts cleanly with one tidy starter Hedge you can organize manually.</span>
+            </button>
+          </div>
+          <div class="row">
+            <div class="row-left"><div class="row-title">Launch Hedges automatically when signing in to Windows</div></div>
+            <input type="checkbox" id="chkOnboardStartup" checked />
+          </div>
+          <div class="inline">
+            <button class="btn btn-primary" id="btnFinishOnboarding">Apply Setup &amp; Start Organizing</button>
+            <button class="btn" id="btnKeepCurrent">Keep Current Desktop As-Is</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABOUT & LICENSE -->
+      <section id="panel-about" class="panel">
+        <div class="card">
+          <div class="inline" style="gap:14px;">
+            <div class="brand-mark" style="width:44px;height:44px;font-size:22px;border-radius:12px;">H</div>
+            <div>
+              <h2 style="font-size:18px;margin-bottom:2px;">Hedges Desktop Organizer</h2>
+              <div class="row-desc">Version 0.3.0 &middot; Lightweight, offline-first Windows desktop organizer (DirectComposition + .NET 10)</div>
+            </div>
+          </div>
+          <div class="row-desc" style="margin-top:4px;">
+            Built for zero telemetry, non-destructive desktop file safety, cloud-placeholder protection, and minimal idle memory footprint.
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Developer</h2>
+          <div class="row">
+            <div class="row-left">
+              <div class="row-title">Anton Kiriwas</div>
+              <div class="row-desc">Creator &amp; Maintainer</div>
+            </div>
+            <span class="badge">Author</span>
+          </div>
+          <div class="row">
+            <div class="row-left">
+              <div class="row-title">Email</div>
+              <div class="row-desc">akiriwas@gmail.com</div>
+            </div>
+            <button class="btn" id="btnCopyEmail">Copy Email</button>
+          </div>
+          <div class="row">
+            <div class="row-left">
+              <div class="row-title">GitHub</div>
+              <div class="row-desc">https://github.com/akiriwas</div>
+            </div>
+            <button class="btn" id="btnCopyGithub">Copy URL</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="padding:0;">
+            <h2>License</h2>
+            <span class="badge">MIT License</span>
+          </div>
+          <div class="card-sub">Copyright &copy; 2026 Anton Kiriwas. Open-source under the MIT License.</div>
+          <pre style="margin:0;padding:12px;border-radius:8px;background:var(--bg-input);border:1px solid var(--border);color:var(--text-muted);font-family:Consolas,monospace;font-size:11.5px;white-space:pre-wrap;line-height:1.5;max-height:220px;overflow-y:auto;">MIT License
+
+Copyright (c) 2026 Anton Kiriwas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+(() => {
+  window.__HEDGES_INITIAL_TAB__ = 'overview';
+  const pending = new Map();
+  let reqSeq = 1;
+  let state = null;
+  let inPreview = false;
+  let selectedPreset = 'starter';
+
+  const titles = {
+    overview: 'Overview',
+    appearance: 'Appearance & Live Preview',
+    portals: 'Portals & Layouts',
+    rules: 'Auto-Organize Rules',
+    privacy: 'Privacy & Hotkeys',
+    snapshots: 'Snapshots & Bundles',
+    onboarding: 'Welcome to Hedges',
+    about: 'About Hedges'
+  };
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function rpc(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = String(reqSeq++);
+      pending.set(id, { resolve, reject });
+      const payload = { jsonrpc: '2.0', id, method };
+      if (params !== undefined && params !== null) payload.params = params;
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage(payload);
+      } else {
+        reject(new Error('WebView2 bridge unavailable'));
+      }
+    });
+  }
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', ev => {
+      const msg = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (!msg || !msg.id) return;
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      pending.delete(msg.id);
+      if (msg.error) entry.reject(new Error(msg.error.message || 'IPC error'));
+      else entry.resolve(msg.result);
+    });
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.nav-btn').forEach(b => {
+      const active = b.dataset.tab === tab;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+    document.getElementById('pageTitle').textContent = titles[tab] || 'Control Center';
+  }
+
+  document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  document.querySelectorAll('.preset-card').forEach(card => {
+    card.addEventListener('click', () => {
+      selectedPreset = card.dataset.preset;
+      document.querySelectorAll('.preset-card').forEach(c => c.classList.toggle('selected', c === card));
+    });
+  });
+
+  function setPreviewUi(active) {
+    inPreview = active;
+    document.getElementById('previewBanner').classList.toggle('visible', active);
+  }
+
+  async function ensurePreviewStarted() {
+    if (!inPreview) {
+      await rpc('preview.begin');
+      setPreviewUi(true);
+    }
+  }
+
+  async function sendLiveStylePatch(patch) {
+    try {
+      await ensurePreviewStarted();
+      await rpc('preview.stylePatch', patch);
+    } catch (e) { showToast(e.message); }
+  }
+
+  function renderState(s) {
+    state = s;
+    document.getElementById('connDot').classList.remove('offline');
+    document.getElementById('connText').textContent = 'Connected to Hedges Host';
+    document.getElementById('modeBadge').textContent = s.isPortableMode ? 'Portable Mode (.portable)' : 'Standard Per-User Mode';
+
+    document.getElementById('statHedges').textContent = s.hedgeCount;
+    document.getElementById('statPortals').textContent = s.portalCount;
+    document.getElementById('statPages').textContent = s.pageCount;
+    document.getElementById('statLayout').textContent = s.activeLayoutName;
+    document.getElementById('chkLaunchAtSignIn').checked = !!s.launchAtSignIn;
+    document.getElementById('chkLaunchAtSignIn').disabled = !!s.isPortableMode;
+
+    // Appearance
+    const selProf = document.getElementById('selProfile');
+    selProf.innerHTML = '';
+    (s.profiles || []).forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.name;
+      opt.textContent = p.name;
+      opt.selected = p.isActive;
+      selProf.appendChild(opt);
+    });
+    document.getElementById('selThemeMode').value = s.style.themeMode;
+    document.getElementById('selMaterial').value = s.style.material;
+    document.getElementById('selTabStyle').value = s.style.defaultTabStyle;
+    document.getElementById('rngRadius').value = s.style.cornerRadiusPx;
+    document.getElementById('lblRadius').textContent = s.style.cornerRadiusPx;
+    const opPct = Math.round((s.style.opacity || 0.85) * 100);
+    document.getElementById('rngOpacity').value = opPct;
+    document.getElementById('lblOpacity').textContent = opPct;
+    const msPct = Math.round((s.style.materialStrength || 0.8) * 100);
+    document.getElementById('rngMatStrength').value = msPct;
+    document.getElementById('lblMatStrength').textContent = msPct;
+    document.getElementById('chkChameleon').checked = !!s.style.chameleonEnabled;
+    document.getElementById('chkHideCloud').checked = !!s.style.hideCloudBadges;
+    document.getElementById('chkHideArrows').checked = !!s.style.hideShortcutArrows;
+
+    // Portals
+    const pList = document.getElementById('portalList');
+    pList.innerHTML = '';
+    if (!s.portals || s.portals.length === 0) {
+      pList.innerHTML = '<div class="row-desc">No active Folder Portals yet.</div>';
+    } else {
+      s.portals.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `<div><div class="row-title"></div><div class="row-desc"></div></div>`;
+        div.querySelector('.row-title').textContent = p.title;
+        div.querySelector('.row-desc').textContent = p.rootPath;
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-danger';
+        btn.textContent = 'Close Portal';
+        btn.onclick = async () => { await rpc('portal.close', { id: p.id }); showToast('Portal closed'); loadState(); };
+        div.appendChild(btn);
+        pList.appendChild(div);
+      });
+    }
+
+    // Layouts
+    const lList = document.getElementById('layoutList');
+    lList.innerHTML = '';
+    (s.layouts || []).forEach(l => {
+      const div = document.createElement('div');
+      div.className = 'list-item';
+      const left = document.createElement('div');
+      left.className = 'inline';
+      const nm = document.createElement('span');
+      nm.className = 'row-title';
+      nm.textContent = l.name;
+      left.appendChild(nm);
+      if (l.isActive) {
+        const b = document.createElement('span');
+        b.className = 'badge';
+        b.textContent = 'Active';
+        left.appendChild(b);
+      }
+      div.appendChild(left);
+      if (!l.isActive) {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = 'Apply';
+        btn.onclick = async () => { await rpc('layout.apply', { name: l.name }); showToast('Layout applied'); loadState(); };
+        div.appendChild(btn);
+      }
+      lList.appendChild(div);
+    });
+
+    // Rules
+    const rList = document.getElementById('rulesList');
+    rList.innerHTML = '';
+    if (!s.rules || s.rules.length === 0) {
+      rList.innerHTML = '<div class="row-desc">No Auto-Organization rules configured yet.</div>';
+    } else {
+      s.rules.forEach(r => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `<div><div class="row-title"></div><div class="row-desc"></div></div>`;
+        div.querySelector('.row-title').textContent = r.name;
+        div.querySelector('.row-desc').textContent = `${r.extensionsCsv || 'Any'}  →  ${r.targetHedgeName}`;
+        const actions = document.createElement('div');
+        actions.className = 'inline';
+        const del = document.createElement('button');
+        del.className = 'btn btn-danger';
+        del.textContent = 'Delete';
+        del.onclick = async () => { await rpc('settings.ruleDelete', { id: r.id }); showToast('Rule removed'); loadState(); };
+        actions.appendChild(del);
+        div.appendChild(actions);
+        rList.appendChild(div);
+      });
+    }
+
+    // Privacy & Hotkeys
+    document.getElementById('chkPrivEnabled').checked = !!s.privacy.enabled;
+    document.getElementById('chkPrivStrict').checked = !!s.privacy.strictLockActive;
+    document.getElementById('chkPrivNames').checked = !!s.privacy.maskFileNames;
+    document.getElementById('chkPrivIcons').checked = !!s.privacy.maskIconImages;
+    document.getElementById('chkPrivTitles').checked = !!s.privacy.maskContainerTitles;
+    document.getElementById('chkPrivPeek').checked = !!s.privacy.unmaskDuringPeek;
+    document.getElementById('selRevealTrigger').value = s.privacy.revealTrigger;
+
+    document.getElementById('hkQuickHide').value = s.hotkeys.quickHide || '';
+    document.getElementById('hkPeek').value = s.hotkeys.peek || '';
+    document.getElementById('hkPrivacy').value = s.hotkeys.privacyToggle || '';
+    document.getElementById('hkSearch').value = s.hotkeys.globalQuickSearch || '';
+    document.getElementById('hkPagePrev').value = s.hotkeys.globalPagePrevious || '';
+    document.getElementById('hkPageNext').value = s.hotkeys.globalPageNext || '';
+
+    // Snapshots
+    const snList = document.getElementById('snapList');
+    snList.innerHTML = '';
+    if (!s.snapshots || s.snapshots.length === 0) {
+      snList.innerHTML = '<div class="row-desc">No snapshots saved yet.</div>';
+    } else {
+      s.snapshots.forEach(sn => {
+        const div = document.createElement('div');
+        div.className = 'list-item';
+        div.innerHTML = `<div><div class="row-title"></div><div class="row-desc"></div></div>`;
+        div.querySelector('.row-title').textContent = sn.label || sn.fileName;
+        div.querySelector('.row-desc').textContent = `${sn.source} · ${sn.capturedAtUtc}`;
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = 'Restore';
+        btn.onclick = async () => { await rpc('settings.snapshotRestore', { fileName: sn.fileName }); showToast('Snapshot restored'); loadState(); };
+        div.appendChild(btn);
+        snList.appendChild(div);
+      });
+    }
+  }
+
+  async function loadState() {
+    try {
+      const s = await rpc('settings.getState');
+      renderState(s);
+    } catch (e) {
+      document.getElementById('connDot').classList.add('offline');
+      document.getElementById('connText').textContent = 'Host offline';
+      showToast(e.message);
+    }
+  }
+
+  // Event wiring
+  document.getElementById('btnRefresh').onclick = loadState;
+  document.getElementById('btnPreviewCommit').onclick = async () => { await rpc('preview.commit'); setPreviewUi(false); showToast('Style changes saved'); loadState(); };
+  document.getElementById('btnPreviewRevert').onclick = async () => { await rpc('preview.revert'); setPreviewUi(false); showToast('Preview reverted'); loadState(); };
+
+  document.getElementById('btnToggleQuickHide').onclick = async () => { await rpc('state.quickhide', { action: 'toggle' }); loadState(); };
+  document.getElementById('btnTogglePeek').onclick = async () => { await rpc('state.peek'); loadState(); };
+  document.getElementById('btnTogglePrivacy').onclick = async () => { await rpc('state.privacy', { action: 'toggle' }); loadState(); };
+  document.getElementById('btnTogglePause').onclick = async () => {
+    await rpc('settings.updateGeneral', { isPaused: !(state && state.isPaused) });
+    loadState();
+  };
+  document.getElementById('chkLaunchAtSignIn').onchange = async e => {
+    await rpc('settings.updateGeneral', { launchAtSignIn: e.target.checked });
+    showToast(e.target.checked ? 'Launch at sign-in enabled' : 'Launch at sign-in disabled');
+  };
+
+  document.getElementById('selProfile').onchange = async e => { await rpc('profile.apply', { name: e.target.value }); setPreviewUi(false); loadState(); };
+  document.getElementById('selThemeMode').onchange = e => sendLiveStylePatch({ themeMode: e.target.value });
+  document.getElementById('selMaterial').onchange = e => sendLiveStylePatch({ material: e.target.value });
+  document.getElementById('selTabStyle').onchange = e => sendLiveStylePatch({ defaultTabStyle: e.target.value });
+  document.getElementById('rngRadius').oninput = e => {
+    const v = Number(e.target.value);
+    document.getElementById('lblRadius').textContent = v;
+    sendLiveStylePatch({ cornerRadiusPx: v });
+  };
+  document.getElementById('rngOpacity').oninput = e => {
+    const v = Number(e.target.value);
+    document.getElementById('lblOpacity').textContent = v;
+    sendLiveStylePatch({ opacity: v / 100 });
+  };
+  document.getElementById('rngMatStrength').oninput = e => {
+    const v = Number(e.target.value);
+    document.getElementById('lblMatStrength').textContent = v;
+    sendLiveStylePatch({ materialStrength: v / 100 });
+  };
+  document.getElementById('chkChameleon').onchange = e => sendLiveStylePatch({ chameleonEnabled: e.target.checked });
+  document.getElementById('chkHideCloud').onchange = e => sendLiveStylePatch({ hideCloudBadges: e.target.checked });
+  document.getElementById('chkHideArrows').onchange = e => sendLiveStylePatch({ hideShortcutArrows: e.target.checked });
+
+  document.getElementById('btnCreatePortal').onclick = async () => {
+    const path = document.getElementById('txtPortalPath').value.trim();
+    if (!path) return showToast('Enter a folder path first');
+    try {
+      await rpc('portal.create', { path, createDir: document.getElementById('chkPortalCreateDir').checked });
+      document.getElementById('txtPortalPath').value = '';
+      showToast('Folder Portal created');
+      loadState();
+    } catch (e) { showToast(e.message); }
+  };
+
+  document.getElementById('btnAddRule').onclick = async () => {
+    const name = document.getElementById('txtRuleName').value.trim();
+    const exts = document.getElementById('txtRuleExts').value.trim();
+    const target = document.getElementById('txtRuleTarget').value.trim();
+    if (!name || !target) return showToast('Enter rule name and target Hedge');
+    await rpc('settings.ruleUpsert', { name, extensionsCsv: exts, targetHedgeName: target, enabled: true, autoCreateTarget: document.getElementById('chkRuleAutoCreate').checked });
+    document.getElementById('txtRuleName').value = '';
+    document.getElementById('txtRuleExts').value = '';
+    document.getElementById('txtRuleTarget').value = '';
+    showToast('Rule added');
+    loadState();
+  };
+
+  async function runRules(dryRun) {
+    const res = await rpc('rules.run', { dryRun });
+    const box = document.getElementById('rulesPreviewBox');
+    const body = document.getElementById('rulesPreviewBody');
+    box.style.display = 'block';
+    document.getElementById('rulesPreviewSummary').textContent = dryRun
+      ? `Dry-Run Preview: ${res.matchedCount} item(s) would move.`
+      : `Applied: ${res.matchedCount} item(s) moved.`;
+    body.innerHTML = '';
+    (res.moves || []).forEach(m => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td></td><td></td><td></td>`;
+      tr.children[0].textContent = m.itemName;
+      tr.children[1].textContent = m.targetHedgeName;
+      tr.children[2].textContent = m.ruleName;
+      body.appendChild(tr);
+    });
+    if (!dryRun) loadState();
+  }
+  document.getElementById('btnRulesDryRun').onclick = () => runRules(true);
+  document.getElementById('btnRulesRun').onclick = () => runRules(false);
+
+  document.getElementById('btnSavePrivacy').onclick = async () => {
+    await rpc('settings.updatePrivacy', {
+      enabled: document.getElementById('chkPrivEnabled').checked,
+      strictLockActive: document.getElementById('chkPrivStrict').checked,
+      maskFileNames: document.getElementById('chkPrivNames').checked,
+      maskIconImages: document.getElementById('chkPrivIcons').checked,
+      maskContainerTitles: document.getElementById('chkPrivTitles').checked,
+      unmaskDuringPeek: document.getElementById('chkPrivPeek').checked,
+      revealTrigger: document.getElementById('selRevealTrigger').value
+    });
+    showToast('Privacy settings saved');
+    loadState();
+  };
+
+  document.getElementById('btnSaveHotkeys').onclick = async () => {
+    await rpc('settings.updateHotkeys', {
+      quickHide: document.getElementById('hkQuickHide').value.trim(),
+      peek: document.getElementById('hkPeek').value.trim(),
+      privacyToggle: document.getElementById('hkPrivacy').value.trim(),
+      globalQuickSearch: document.getElementById('hkSearch').value.trim(),
+      globalPagePrevious: document.getElementById('hkPagePrev').value.trim() || null,
+      globalPageNext: document.getElementById('hkPageNext').value.trim() || null
+    });
+    showToast('Hotkeys updated & re-registered');
+  };
+
+  document.getElementById('btnCreateSnap').onclick = async () => {
+    const label = document.getElementById('txtSnapLabel').value.trim();
+    await rpc('settings.snapshotCreate', { label: label || null });
+    document.getElementById('txtSnapLabel').value = '';
+    showToast('Snapshot created');
+    loadState();
+  };
+
+  document.getElementById('btnExportBundle').onclick = async () => {
+    const path = document.getElementById('txtBundlePath').value.trim();
+    if (!path) return showToast('Enter a target .hedges.zip path');
+    try {
+      const res = await rpc('settings.exportBundle', { path });
+      showToast(res.message || 'Exported bundle');
+    } catch (e) { showToast(e.message); }
+  };
+
+  document.getElementById('btnImportBundle').onclick = async () => {
+    const path = document.getElementById('txtBundlePath').value.trim();
+    if (!path) return showToast('Enter a .hedges.zip path to import');
+    try {
+      const res = await rpc('settings.importBundle', { path });
+      showToast(res.message || 'Imported bundle');
+      loadState();
+    } catch (e) { showToast(e.message); }
+  };
+
+  document.getElementById('btnFinishOnboarding').onclick = async () => {
+    await rpc('settings.onboardingApply', { preset: selectedPreset, launchAtSignIn: document.getElementById('chkOnboardStartup').checked });
+    showToast('Setup applied!');
+    switchTab('overview');
+    loadState();
+  };
+
+  document.getElementById('btnKeepCurrent').onclick = async () => {
+    await rpc('settings.onboardingApply', { preset: 'keep', launchAtSignIn: document.getElementById('chkOnboardStartup').checked });
+    switchTab('overview');
+    loadState();
+  };
+
+  async function copyText(val, label) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(val);
+        showToast(`${label} copied`);
+      } else {
+        showToast(val);
+      }
+    } catch { showToast(val); }
+  }
+  document.getElementById('btnCopyEmail').onclick = () => copyText('akiriwas@gmail.com', 'Email');
+  document.getElementById('btnCopyGithub').onclick = () => copyText('https://github.com/akiriwas', 'GitHub URL');
+
+  switchTab(window.__HEDGES_INITIAL_TAB__ || 'overview');
+  loadState();
+})();
+</script>
+</body>
+</html>

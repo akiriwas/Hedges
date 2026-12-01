@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <Platforms>x64;ARM64</Platforms>
+    <PlatformTarget Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Hedges.Ipc.Contracts\Hedges.Ipc.Contracts.csproj" />
+    <!-- ADR-003: Exclude ALL managed WebView2/buildTransitive targets; consume ONLY native WebView2Loader.dll (~160 KB) -->
+    <PackageReference Include="Microsoft.Web.WebView2" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="webui\index.html" LogicalName="Hedges.Settings.Host.webui.index.html" />
+  </ItemGroup>
+  <Target Name="CopyNativeWebView2Loader" AfterTargets="ResolveReferences">
+    <PropertyGroup>
+      <_Wv2Arch Condition="'$(RuntimeIdentifier)' == 'win-arm64' or '$(Platform)' == 'ARM64'">arm64</_Wv2Arch>
+      <_Wv2Arch Condition="'$(_Wv2Arch)' == ''">x64</_Wv2Arch>
+      <_Wv2LoaderSrc>$(PkgMicrosoft_Web_WebView2)\runtimes\win-$(_Wv2Arch)\native\WebView2Loader.dll</_Wv2LoaderSrc>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(_Wv2LoaderSrc)')">
+      <ContentWithTargetPath Include="$(_Wv2LoaderSrc)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" TargetPath="WebView2Loader.dll" />
+    </ItemGroup>
+  </Target>
+</Project>
