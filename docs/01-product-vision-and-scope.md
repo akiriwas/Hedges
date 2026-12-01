@@ -1,8 +1,8 @@
-# 01 — Product Vision, Scope & Competitive Benchmark
+# 01 — Product Vision, Scope & Capability Matrix
 
 ## 1. Product Vision
 
-**Hedges** gives Windows 10 and Windows 11 users a calm, fast, distraction-free desktop without forcing them to choose between **powerful rule-driven desktop grouping** (Stardock Fences 7) and **lightweight, customizable folder-mirroring widgets** (Portals).
+**Hedges** gives Windows 10 and Windows 11 users a calm, fast, distraction-free desktop combining **powerful rule-driven desktop grouping** with **lightweight, customizable live folder-mirroring containers**.
 
 Hedges is guided by five core design principles:
 
@@ -46,36 +46,36 @@ Hedges is guided by five core design principles:
 
 ---
 
-## 4. Competitive Benchmark & Feature Synthesis Matrix
+## 4. Capability & Release-Tier Matrix
 
-Hedges targets **100% consumer feature parity with Stardock Fences 7** while integrating the best differentiators from **Portals** (`portals-app.com`), **iTop Easy Desktop**, **Nimi Places**, and lightweight modern Windows 11 organizers (**Deskora**, **PecoFence / Racks**).
+Hedges organizes its core desktop capabilities across three progressive release tiers plus a post-v1 widget backlog:
 
-| Capability | Stardock Fences 7 | Portals (`portals-app.com`) | iTop Easy Desktop | Nimi Places | **Hedges Target & Exact Tiers** | Requirement IDs |
-| :--- | :---: | :---: | :---: | :---: | :--- | :--- |
-| Virtual Desktop Grouping ("Hedges") | Full | No (Folder-only) | Full | Partial | **T1 Core** (`FR-005` edge margins in **T2**) | `FR-001`–`FR-013`, `FR-123`–`FR-124` |
-| Live Folder Portals (Local/Cloud/LAN) | Full | Full (Core) | Full | Full | **T1 Core** (`FR-030`, `FR-036` in **T2**) | `FR-023`–`FR-030`, `FR-034`–`FR-036`, `FR-122`, `FR-126` |
-| Portal "Home" Button & In-Place Nav | Partial | **Standout** | Partial | Partial | **Full (T1)** | `FR-028`–`FR-029` |
-| Live Filtering & Search in Portals | **New in v7** | Quick Search | Partial | No | **Full (T2)** | `FR-031`–`FR-033` |
-| Global Cross-Container Quick Search | No | No | **Standout** | No | **Full (T2)** | `FR-037`–`FR-041` |
-| Tabbed Containers (4 Styles + Mixed Tabs) | Full (v6/v7) | Tabs (Folders) | Partial | Partial | **Full + Mixed Tabs (T2)** | `FR-014`–`FR-022` |
-| Privacy Mode (Mask Names/Icons/Titles) | **New in v7** | No | No | No | **Full + Ungrouped Coverage (T2)** | `FR-042`–`FR-049` |
-| Peek Overlay | Full | Full | No | No | **Full (T2)** | `FR-050`–`FR-055` |
-| Chameleon Wallpaper Blending | Full (v5–v7) | No | No | No | **Full (T2)** | `FR-056`–`FR-058`, `FR-063` |
-| Icon Tint + Wallpaper Eyedropper | Full (v6/v7) | No | No | No | **Full (T2)** | `FR-059`–`FR-062` |
-| Win11 Mica + Dynamic Light/Dark Modes | **New in v7** | Light/Dark/Classic | Basic | Older UI | **Auto Light/Dark + Win10 Blur (T1); Mica/Classic (T2)** | `FR-064`–`FR-067` |
-| Cloud Sync Badge Hiding (OneDrive etc.) | **New in v7** | No | No | No | **Full (T2)** | `FR-077`–`FR-078` |
-| Copy/Paste Style & Named Style Profiles | Basic | **Standout** | No | Partial | **Copy/Paste (T1); Profiles & Layout Link (T2)** | `FR-073`–`FR-076` |
-| Custom Bg Images & Flexible Header Pos. | Limited | **Standout** | Basic | Full | **Full (T2)** | `FR-069`–`FR-070`, `FR-072` |
-| Roll-Up (Hover Delay / Click) & Quick-Hide | Full (v6.20+) | Basic Hide | Full | Full | **Full (T1)** | `FR-080`–`FR-086` |
-| Desktop Pages (Multi-Page Swipe) | Full | No | Partial | No | **Full (T2)** | `FR-087`–`FR-091`, `FR-093` |
-| Windows Virtual Desktop Layout Binding | No | No | No | No | **Full w/ Build-Safe Fallback (T3)** | `FR-092` |
-| Auto-Organization Rules Engine | Full | No | Full | Scripted | **Full + Dry-Run & Safe-Save Guard (T2)** | `FR-094`–`FR-101` |
-| Snapshots, Named Layouts & Display Setups | Full | **Standout** | Basic | Basic | **Snapshots & Multi-Mon (T1); Layouts/Setups (T2)** | `FR-102`–`FR-110` |
-| CLI Automation Interface | Enterprise only | **Standout** | No | No | **Full Consumer CLI (T3)** | `FR-117`–`FR-119` |
-| Portable JSON Profile Export/Import | Paid/Admin | Basic | No | Manual | **Full w/ Asset Bundling (T3)** | `FR-116` |
-| Lightweight Zero-Bloat / Zero-Telemetry | Moderate / Paid | **Standout** | Cross-promos | Lightweight | **Strict Commitment (All Tiers)** | `NFR-001`–`NFR-007`, `NFR-014`–`NFR-015` |
-| Native x64 + ARM64 Windows 10 & 11 | Full | x64 | x64 | Legacy | **Full x64 + ARM64 (All Tiers)** | `NFR-019`–`NFR-020` |
-| Utility Widgets (Notes, Media, Clock) | No | No | Yes | **Standout** | **Future Backlog (Post-v1 Todo)** | Section 7 |
+| Capability | **Hedges Target & Exact Tiers** | Requirement IDs |
+| :--- | :--- | :--- |
+| Virtual Desktop Grouping ("Hedges") | **T1 Core** (`FR-005` edge margins in **T2**) | `FR-001`–`FR-013`, `FR-123`–`FR-124` |
+| Live Folder Portals (Local/Cloud/LAN) | **T1 Core** (`FR-030`, `FR-036` in **T2**) | `FR-023`–`FR-030`, `FR-034`–`FR-036`, `FR-122`, `FR-126` |
+| Portal "Home" Button & In-Place Nav | **Full (T1)** | `FR-028`–`FR-029` |
+| Live Filtering & Search in Portals | **Full (T2)** | `FR-031`–`FR-033` |
+| Global Cross-Container Quick Search | **Full (T2)** | `FR-037`–`FR-041` |
+| Tabbed Containers (4 Styles + Mixed Tabs) | **Full + Mixed Tabs (T2)** | `FR-014`–`FR-022` |
+| Privacy Mode (Mask Names/Icons/Titles) | **Full + Ungrouped Coverage (T2)** | `FR-042`–`FR-049` |
+| Peek Overlay | **Full (T2)** | `FR-050`–`FR-055` |
+| Chameleon Wallpaper Blending | **Full (T2)** | `FR-056`–`FR-058`, `FR-063` |
+| Icon Tint + Wallpaper Eyedropper | **Full (T2)** | `FR-059`–`FR-062` |
+| Win11 Mica + Dynamic Light/Dark Modes | **Auto Light/Dark + Win10 Blur (T1); Mica/Classic (T2)** | `FR-064`–`FR-067` |
+| Cloud Sync Badge Hiding (OneDrive etc.) | **Full (T2)** | `FR-077`–`FR-078` |
+| Copy/Paste Style & Named Style Profiles | **Copy/Paste (T1); Profiles & Layout Link (T2)** | `FR-073`–`FR-076` |
+| Custom Bg Images & Flexible Header Pos. | **Full (T2)** | `FR-069`–`FR-070`, `FR-072` |
+| Roll-Up (Hover Delay / Click) & Quick-Hide | **Full (T1)** | `FR-080`–`FR-086` |
+| Desktop Pages (Multi-Page Swipe) | **Full (T2)** | `FR-087`–`FR-091`, `FR-093` |
+| Windows Virtual Desktop Layout Binding | **Full w/ Build-Safe Fallback (T3)** | `FR-092` |
+| Auto-Organization Rules Engine | **Full + Dry-Run & Safe-Save Guard (T2)** | `FR-094`–`FR-101` |
+| Snapshots, Named Layouts & Display Setups | **Snapshots & Multi-Mon (T1); Layouts/Setups (T2)** | `FR-102`–`FR-110` |
+| CLI Automation Interface | **Full Consumer CLI (T3)** | `FR-117`–`FR-119` |
+| Portable JSON Profile Export/Import | **Full w/ Asset Bundling (T3)** | `FR-116` |
+| Lightweight Zero-Bloat / Zero-Telemetry | **Strict Commitment (All Tiers)** | `NFR-001`–`NFR-007`, `NFR-014`–`NFR-015` |
+| Native x64 + ARM64 Windows 10 & 11 | **Full x64 + ARM64 (All Tiers)** | `NFR-019`–`NFR-020` |
+| Utility Widgets (Notes, Media, Clock) | **Future Backlog (Post-v1 Todo)** | Section 7 |
 
 ---
 
@@ -90,8 +90,8 @@ Delivers a fast, daily-drivable consumer organizer for files, folders, shortcuts
 - Manual & automatic **Snapshots**, multi-monitor positioning, mixed-DPI accuracy, and off-screen recovery.
 - First-run Onboarding Wizard (with lightweight built-in starter classifier), Launch at Sign-In toggle, Full-Screen Game/Presentation auto-suppress, progressively disclosed Control Center & System Tray, Pause Mode, Explorer crash recovery, and Clean Uninstallation.
 
-### Tier 2 — Full Fences 7 Consumer Parity + Core Peer Differentiators
-Completes full consumer parity with Stardock Fences 7 and adds top workflow differentiators:
+### Tier 2 — Rich Consumer Workflows & Visual Polish
+Expands desktop organization with privacy, search, tab stacking, visual effects, and automation:
 - **Privacy Mode** (mask file names, icon images, container titles across containers and ungrouped desktop items; desktop-focus / mouse-over / strict-toggle reveals; capture & UIA redaction).
 - **Portal Live Filtering & Search** (top-right filter bar, multi-token/extension syntax, optional recursive toggle with junction-loop guards) + **Global Cross-Container Quick Search**.
 - **Tab Stacks** (4 tab styles, mixed Hedge+Portal stacks, drag files onto tab headers, custom tab colors).

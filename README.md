@@ -1,6 +1,6 @@
 # Hedges — Requirements & System Architecture Specification
 
-**Hedges** *(a play on Fences)* is a lightweight, consumer-focused Windows desktop organization application designed to achieve full feature parity with **Stardock Fences 7** while incorporating standout workflow, customization, and automation strengths from peer desktop organizers such as **Portals** (`portals-app.com`), **iTop Easy Desktop**, **Nimi Places**, and modern Windows 11 utilities.
+**Hedges** is a lightweight, open-source Windows desktop organization application combining rule-driven virtual desktop grouping, live interactive Folder Portals, Tab Stacks, Windows 11 Mica/Acrylic backdrops, Privacy Mode, Global Quick Search, and scriptable CLI automation—engineered from the ground up with zero telemetry and minimal memory footprint.
 
 > **Current Phase**: Phase 1 — System Architecture & Technical Design Complete *(Rev 1.1 — Post Independent Architecture Review; Ready for Phase 2 Milestone 1)*  
 > **Primary Tech Stack**: C# (.NET 10 LTS NativeAOT) + `CsWin32` (`allowMarshaling: false`) + Direct3D 11 / Direct2D 1.3 / DirectComposition + Native `WebView2Loader.dll` On-Demand Control Center  
@@ -13,7 +13,7 @@
 
 | Document | Purpose | Key Artifacts |
 | :--- | :--- | :--- |
-| [01 — Product Vision, Scope & Competitive Benchmark](docs/01-product-vision-and-scope.md) | Product vision, terminology, personas, competitive synthesis (Fences 7, Portals, iTop, Nimi Places), release tiers, out-of-scope rules, and future backlog | Parity Matrix, Personas, Backlog/Todo |
+| [01 — Product Vision & Scope](docs/01-product-vision-and-scope.md) | Product vision, terminology, personas, capability roadmap, release tiers, out-of-scope rules, and future backlog | Capability Matrix, Personas, Backlog/Todo |
 | [02 — Functional Requirements](docs/02-functional-requirements.md) | Complete numbered functional specification across 13 consumer domains | `FR-001` – `FR-126` |
 | [03 — Non-Functional Requirements](docs/03-non-functional-requirements.md) | Quantifiable performance, footprint, shell safety, cloud-placeholder protection, privacy, OS/display compatibility, accessibility, and extensibility requirements | `NFR-001` – `NFR-032` |
 | [04 — Use-Case Specification](docs/04-use-case-specification.md) | Detailed user & system interaction flows with alternate/exception handling, per-ID traceability matrix, and build/soak NFR verification gates | `UC-01` – `UC-25`, Per-ID Matrix |
@@ -46,6 +46,6 @@
 ## Release Tier Roadmap
 
 1. **Tier 1 — MVP (Lightweight Core Desktop Organization)**: Virtual Hedges (right-drag create, marquee selection, New Item in Hedge), live Folder Portals (Icon/List/Details views, in-place subfolder navigation, Home button, native Win32 Shell context menus, offline path resilience), drag-and-drop, snapping, lock-in-place, Roll-Up, Quick-Hide, Auto Light/Dark OS theme + Copy/Paste Style, basic Snapshots, multi-monitor positioning, Launch at Sign-In, Full-Screen Game/Presentation auto-suppress, Onboarding & Control Center, Explorer crash recovery, and Clean Uninstallation.
-2. **Tier 2 — Full Fences 7 Consumer Parity + Core Peer Differentiators**: Live Filtering & Search in Portals, Global Cross-Container Quick Search, Tab Stacks (4 styles + mixed tabs), Peek overlay, Privacy Mode (mask names/icons/titles across Hedges, Portals, and ungrouped desktop items), Windows 11 Mica-matched backdrop & Classic theme, Chameleon & Icon Tint (with Eyedropper), Custom Background Images, Flexible Header Placement, Named Style Profiles & Display Setups, Cloud Sync Badge hiding, Desktop Pages, Auto-Organization Rules (with dry-run preview & safe-save guards), and Hedges-managed Portal Undo (`Ctrl+Z`).
+2. **Tier 2 — Rich Consumer Workflows & Visual Polish**: Live Filtering & Search in Portals, Global Cross-Container Quick Search, Tab Stacks (4 styles + mixed tabs), Peek overlay, Privacy Mode (mask names/icons/titles across Hedges, Portals, and ungrouped desktop items), Windows 11 Mica-matched backdrop & Classic theme, Chameleon & Icon Tint (with Eyedropper), Custom Background Images, Flexible Header Placement, Named Style Profiles & Display Setups, Cloud Sync Badge hiding, Desktop Pages, Auto-Organization Rules (with dry-run preview & safe-save guards), and Hedges-managed Portal Undo (`Ctrl+Z`).
 3. **Tier 3 — Power-User Automation & Portability**: Programmatic CLI automation (`hedges portal create|list|close`, `hedges layout apply|list`, `hedges profile apply|list`, `hedges privacy on|off|toggle`, `hedges quickhide on|off|toggle`, `hedges peek`, `hedges rules run`), Windows Virtual Desktop layout binding (with OS-build-safe fallback), and single-bundle portable JSON configuration export/import (including custom background assets).
 4. **Future Backlog (Post-v1 Todo)**: Extensible Desktop Widget Containers (e.g., Sticky Notes, To-Do checklists, Media Previews, Clock/Calendar) built cleanly on the core `LeafContainer` abstraction.
