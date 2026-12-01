@@ -1,6 +1,6 @@
 # Architecture 03 — Rendering, Mica, Privacy, Text Input & Accessibility Pipeline
 
-This document specifies `Hedges.Rendering.DComp`—the GPU-accelerated **Direct3D 11 + Direct2D 1.3 + DirectComposition** rendering engine using **per-container surfaces**, compositor-driven **`IDCompositionAnimation`** transitions, wallpaper-sampled Mica/Chameleon/Icon-Tint effects, high-DPI icon extraction with selective overlay compositing, on-demand native Win32 **IME/RTL text overlays**, capture-safe **Privacy Mode**, and complete **Win32 UI Automation**.
+This document specifies `Hedges.Rendering.DComp`—the GPU-accelerated **Direct3D 11 + Direct2D 1.3 + DirectComposition** rendering engine using **per-container surfaces**, compositor-driven **`IDCompositionAnimation`** transitions, wallpaper-sampled Mica/Adaptive Fade/Icon-Tint effects, high-DPI icon extraction with selective overlay compositing, on-demand native Win32 **IME/RTL text overlays**, capture-safe **Privacy Mode**, and complete **Win32 UI Automation**.
 
 ---
 
@@ -17,9 +17,9 @@ This document specifies `Hedges.Rendering.DComp`—the GPU-accelerated **Direct3
 - **Device-Lost Recovery**: Handles `DXGI_ERROR_DEVICE_REMOVED` / `DXGI_ERROR_DEVICE_RESET` by recreating GPU resources and re-committing the visual tree cleanly from `Hedges.Core`.
 
 ### 1.2 Compositor-Driven `IDCompositionAnimation` & Zero-Alloc Hot Path (`NFR-003`, `NFR-004`, `NFR-019`)
-- **Zero-CPU Transitions (`IDCompositionAnimation`)**: Roll-Up height/clip, Quick-Hide opacity, Peek scale/opacity, Chameleon fade, and Desktop Page horizontal slides are submitted as **native `IDCompositionAnimation` cubic/keyframe curves** (`IDCompositionDevice::CreateAnimation`) and evaluated directly by `dwm.exe` independently per monitor at **60 Hz–240 Hz** with **0% CPU and zero managed frames** (`NFR-003`, `NFR-004`).
+- **Zero-CPU Transitions (`IDCompositionAnimation`)**: Roll-Up height/clip, Quick-Hide opacity, Peek scale/opacity, Adaptive Fade fade, and Desktop Page horizontal slides are submitted as **native `IDCompositionAnimation` cubic/keyframe curves** (`IDCompositionDevice::CreateAnimation`) and evaluated directly by `dwm.exe` independently per monitor at **60 Hz–240 Hz** with **0% CPU and zero managed frames** (`NFR-003`, `NFR-004`).
 - **Interactive Drag/Scroll Pacing**: Only active pointer drag/scroll uses Thread 2's VSync pacer—dynamically loading Windows 11's `DCompositionWaitForCompositorClock` via `GetProcAddress` (falling back to `DwmFlush` on Windows 10 `NFR-019`) and never blocking Thread 1 (STA UI).
-- **Occlusion & Battery-Saver Throttling (`NFR-003`)**: Suspends background wallpaper/Chameleon refreshes whenever monitors are occluded or `GUID_POWER_SAVING_STATUS` reports Battery Saver.
+- **Occlusion & Battery-Saver Throttling (`NFR-003`)**: Suspends background wallpaper/Adaptive Fade refreshes whenever monitors are occluded or `GUID_POWER_SAVING_STATUS` reports Battery Saver.
 - **Zero-Allocation C# Render Rules**: Pre-cache Direct2D brushes/text formats/layouts; use `readonly struct` and `Span<T>` on the draw path to eliminate GC pauses.
 
 ---
@@ -38,7 +38,7 @@ flowchart TD
 
     PAGES --> C1["Container Visual (IDCompositionRectangleClip 0-24px + IDCompositionAnimation Opacity/Clip)"]
     C1 --> SURF["Per-Container IDCompositionSurface (Sized at Owning Monitor DPI via GetDpiForMonitor)"]
-    SURF --> LAYERS["Baked Passes: Mica/Chameleon/CustomImage -> Header/Tabs -> Items -> Privacy Pre-Composite"]
+    SURF --> LAYERS["Baked Passes: Mica/Adaptive Fade/CustomImage -> Header/Tabs -> Items -> Privacy Pre-Composite"]
 
     TARGET_P --> DIM["Subtle Backdrop Dim Visual"]
     TARGET_P --> PEEK_CLONE["Elevated Peek-Enabled Container Visuals (Preserves Privacy Mask)"]
@@ -49,7 +49,7 @@ flowchart TD
 
 ---
 
-## 3. Wallpaper-Sampled Mica, Chameleon & Icon Tint (`FR-056`–`FR-069`, `NFR-022`)
+## 3. Wallpaper-Sampled Mica, Adaptive Fade & Icon Tint (`FR-056`–`FR-069`, `NFR-022`)
 
 ### 3.1 Per-Monitor Wallpaper Sampling, Slideshow/Spotlight Watch & HDR Color Transform (`ADR-005`)
 - **Reliable Wallpaper Change Detection (`FR-063`)**: Because `IDesktopWallpaper` has no event callback and Windows Slideshow/Spotlight often skip `SPI_SETDESKWALLPAPER`, Hedges watches **`%APPDATA%\Microsoft\Windows\Themes\TranscodedWallpaper`** and **`CachedFiles\`** via `ReadDirectoryChangesW` (plus `WM_SETTINGCHANGE`), achieving instant zero-polling updates (`NFR-003`).
@@ -102,5 +102,5 @@ To deliver rock-solid **CJK IME composition (TSF/IMM32)**, **RTL/Bidi caret move
 ### 5.3 Complete Win32 UI Automation, High Contrast & Reduced Motion (`NFR-024`–`NFR-027`)
 - **UI Automation Provider (`NFR-025`)**: `HedgesDesktopHost` and `HedgesPeekHost` handle `WM_GETOBJECT` gated strictly on `(int)lParam == UiaRootObjectId`, calling `UiaReturnRawElementProvider` with our `[GeneratedComInterface]` `IRawElementProviderFragmentRoot` implementation:
   - Exposes physical-pixel `BoundingRectangle`, unique `GetRuntimeId`, sibling/parent/child `Navigate`, and full Control Patterns: **`IInvokeProvider`** (open item), **`ISelectionItemProvider`** (select item / switch tab), **`IScrollProvider`** (container scroll), **`IExpandCollapseProvider`** (Roll-Up `FR-080`), and **`ITextProvider`** (delegated automatically by native `RICHEDIT50W` during text input).
-- **High Contrast (`NFR-026`)**: Listens to `WM_THEMECHANGED` / `SPI_GETHIGHCONTRAST`; bypasses Mica/Chameleon/background images/Icon Tint and binds brushes directly to `GetSysColor(...)`.
+- **High Contrast (`NFR-026`)**: Listens to `WM_THEMECHANGED` / `SPI_GETHIGHCONTRAST`; bypasses Mica/Adaptive Fade/background images/Icon Tint and binds brushes directly to `GetSysColor(...)`.
 - **Reduced Motion (`NFR-027`)**: Reads `SPI_GETCLIENTAREAANIMATION`; clamps all `IDCompositionAnimation` durations to `0 ms` when system animations are disabled.

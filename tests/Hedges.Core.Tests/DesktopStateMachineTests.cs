@@ -35,18 +35,18 @@ public sealed class DesktopStateMachineTests
     }
 
     [Fact]
-    public void RolledUp_PreservesOrthogonalChameleonIdleState()
+    public void RolledUp_PreservesOrthogonalAdaptiveFadeIdleState()
     {
         var sm = new DesktopStateMachine();
         var env = new EnvironmentRenderContext(
             IsWindowsHighContrast: false,
             IsDesktopFocused: false,
-            IsChameleonEnabled: true,
+            IsAdaptiveFadeEnabled: true,
             PrivacyPolicy: new PrivacyPolicy { Enabled = false });
 
         var flags = new ContainerRuntimeFlags(
             IsRolledUp: true,
-            IsChameleonIdle: true,
+            IsAdaptiveFadeIdle: true,
             IsHovered: false,
             IsExcludedFromQuickHide: false,
             IsIncludedInPeek: true,
@@ -55,12 +55,12 @@ public sealed class DesktopStateMachineTests
         var state = sm.ResolveContainer(flags, env);
         Assert.True(state.IsVisible);
         Assert.True(state.IsRolledUp);
-        Assert.True(state.IsChameleonIdleApplied);
+        Assert.True(state.IsAdaptiveFadeIdleApplied);
 
-        // Hover wakes Chameleon while remaining rolled up until dwell/click expands it.
+        // Hover wakes Adaptive Fade while remaining rolled up until dwell/click expands it.
         var hovered = sm.ResolveContainer(flags with { IsHovered = true }, env);
         Assert.True(hovered.IsRolledUp);
-        Assert.False(hovered.IsChameleonIdleApplied);
+        Assert.False(hovered.IsAdaptiveFadeIdleApplied);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class DesktopStateMachineTests
 
         var baseFlags = new ContainerRuntimeFlags(
             IsRolledUp: false,
-            IsChameleonIdle: false,
+            IsAdaptiveFadeIdle: false,
             IsHovered: false,
             IsExcludedFromQuickHide: false,
             IsIncludedInPeek: true,
@@ -80,7 +80,7 @@ public sealed class DesktopStateMachineTests
         var safeEnv = new EnvironmentRenderContext(
             IsWindowsHighContrast: false,
             IsDesktopFocused: false,
-            IsChameleonEnabled: false,
+            IsAdaptiveFadeEnabled: false,
             PrivacyPolicy: new PrivacyPolicy
             {
                 Enabled = true,
@@ -115,7 +115,7 @@ public sealed class DesktopStateMachineTests
         var env = new EnvironmentRenderContext(
             IsWindowsHighContrast: false,
             IsDesktopFocused: true,
-            IsChameleonEnabled: true,
+            IsAdaptiveFadeEnabled: true,
             PrivacyPolicy: new PrivacyPolicy
             {
                 Enabled = true,
@@ -125,7 +125,7 @@ public sealed class DesktopStateMachineTests
 
         var hoveredFlags = new ContainerRuntimeFlags(
             IsRolledUp: false,
-            IsChameleonIdle: false,
+            IsAdaptiveFadeIdle: false,
             IsHovered: true,
             IsExcludedFromQuickHide: false,
             IsIncludedInPeek: true,
@@ -142,20 +142,20 @@ public sealed class DesktopStateMachineTests
     }
 
     [Fact]
-    public void HighContrast_OverridesChameleonIdleAndPausedHidesAll()
+    public void HighContrast_OverridesAdaptiveFadeIdleAndPausedHidesAll()
     {
         var sm = new DesktopStateMachine();
         var env = new EnvironmentRenderContext(
             IsWindowsHighContrast: true,
             IsDesktopFocused: true,
-            IsChameleonEnabled: true,
+            IsAdaptiveFadeEnabled: true,
             PrivacyPolicy: new PrivacyPolicy { Enabled = false });
 
         var flags = new ContainerRuntimeFlags(false, true, false, false, true, PrivacyOverride.FollowGlobal);
 
         var hc = sm.ResolveContainer(flags, env);
         Assert.True(hc.UseHighContrastPalette);
-        Assert.False(hc.IsChameleonIdleApplied);
+        Assert.False(hc.IsAdaptiveFadeIdleApplied);
 
         sm.Pause();
         var paused = sm.ResolveContainer(flags, env);

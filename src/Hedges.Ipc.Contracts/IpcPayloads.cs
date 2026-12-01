@@ -76,7 +76,7 @@ public sealed record StylePatchParams(
     string? DefaultTabStyle = null,
     bool? HideCloudBadges = null,
     bool? HideShortcutArrows = null,
-    bool? ChameleonEnabled = null);
+    bool? AdaptiveFadeEnabled = null);
 
 public sealed record SortRuleSummaryDto(
     Guid Id,
@@ -151,7 +151,7 @@ public sealed record ControlCenterStyleDto(
     string DefaultTabStyle,
     bool HideCloudBadges,
     bool HideShortcutArrows,
-    bool ChameleonEnabled);
+    bool AdaptiveFadeEnabled);
 
 public sealed record ControlCenterSnapshotDto(
     bool IsPaused,

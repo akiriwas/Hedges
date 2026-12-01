@@ -6,14 +6,14 @@ Each non-functional requirement (`NFR-001`–`NFR-032`) specifies a measurable q
 
 ## 1. Lightweight Footprint & Performance (`NFR-001`–`NFR-007`)
 
-*Benchmarked against Portals (`portals-app.com`) and modern lightweight Windows 11 desktop utilities.*
+*Engineered for lightweight performance, low idle resource usage, and modern Windows 10/11 integration.*
 
 | ID | Category | Title | Target Metric & Verification Criteria |
 | :--- | :--- | :--- | :--- |
 | **NFR-001** | Footprint | Compact Binary & Installer Size | The installed application binary payload shall target **≤ 25 MB** on disk (excluding OS-provided runtimes), avoiding bundled browser runtimes (e.g., Electron) or multi-hundred-MB self-contained frameworks so installation and updates remain fast and lean. |
 | **NFR-002** | Footprint | Low Idle Memory Footprint & Bounded Caches | With 6 typical containers active (4 Hedges + 2 Portals holding ~150 total items) and the Control Center closed, total resident working set memory at idle shall remain **≤ 60 MB** (stretch target ≤ 35 MB), icon/thumbnail caches shall enforce strict LRU memory caps, and 7-day soak tests shall exhibit zero unbounded memory growth. |
 | **NFR-003** | Performance | Negligible Idle CPU & Battery Impact | Measured as a 60-second average on a baseline 4-core modern mobile CPU (e.g., Core i5 / Ryzen 5 / Snapdragon X), idle desktop CPU usage (or when occluded by full-screen apps/games) shall remain **≤ 0.5%**, suspending background animations and wallpaper polling while occluded or on battery saver mode. |
-| **NFR-004** | Performance | Smooth High-Refresh-Rate Animations | Interactive animations (Roll-Up, Quick-Hide, Peek, Desktop Page swipe, Chameleon wake-up, drag-and-drop snapping) shall pace cleanly to the active display's native refresh rate (**60 Hz through 240 Hz**) with **p99 frame time ≤ 1× the active refresh interval** (≤ 16.6 ms at 60 Hz, ≤ 8.3 ms at 120 Hz, ≤ 4.1 ms at 240 Hz). |
+| **NFR-004** | Performance | Smooth High-Refresh-Rate Animations | Interactive animations (Roll-Up, Quick-Hide, Peek, Desktop Page swipe, Adaptive Fade wake-up, drag-and-drop snapping) shall pace cleanly to the active display's native refresh rate (**60 Hz through 240 Hz**) with **p99 frame time ≤ 1× the active refresh interval** (≤ 16.6 ms at 60 Hz, ≤ 8.3 ms at 120 Hz, ≤ 4.1 ms at 240 Hz). |
 | **NFR-005** | Performance | Fast Cold Startup (Async Remote Hydration) | Hedges shall initialize, restore the local desktop layout, and become interactive within **≤ 1.5 seconds** of sign-in or manual launch; slow UNC/cloud Folder Portals shall hydrate asynchronously (`NFR-011`) and never block the 1.5-second local readiness SLA. |
 | **NFR-006** | Performance | Portal Live Search & Filter Latency | Typing into a Folder Portal's live filter bar (`FR-031`) on a directory containing **1,000 items** shall update visible filtered results within **≤ 50 ms** per keystroke without dropping input characters. |
 | **NFR-007** | Performance | Global Quick Search Latency | Invoking Global Quick Search (`FR-037`) and filtering across **2,500 indexed items** spanning Hedges, Portals, and tabs shall present ranked results within **≤ 100 ms**. |

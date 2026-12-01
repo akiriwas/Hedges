@@ -1,6 +1,6 @@
 namespace Hedges.Core.Domain;
 
-public sealed record ChameleonConfig(
+public sealed record AdaptiveFadeConfig(
     bool Enabled = false,
     float BlendStrength = 0.5f,
     float IdleOpacity = 0.35f,
@@ -45,7 +45,7 @@ public sealed record StyleProfile
     public ScrollbarMode ScrollbarMode { get; set; } = ScrollbarMode.OnHover;
     public TabStyle DefaultTabStyle { get; set; } = TabStyle.Rounded;
     public bool TabAccentColorsEnabled { get; set; } = true;
-    public ChameleonConfig Chameleon { get; set; } = new();
+    public AdaptiveFadeConfig AdaptiveFade { get; set; } = new();
     public IconTintConfig IconTint { get; set; } = new();
     public TypographyConfig Typography { get; set; } = new();
     public bool HideCloudBadges { get; set; }

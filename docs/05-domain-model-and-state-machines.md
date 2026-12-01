@@ -81,7 +81,7 @@ classDiagram
         +ScrollbarMode scrollbarMode
         +TabStyle defaultTabStyle
         +Boolean tabAccentColorsEnabled
-        +ChameleonConfig chameleon
+        +AdaptiveFadeConfig adaptiveFade
         +IconTintConfig iconTint
         +TypographyConfig typography
         +Boolean hideCloudBadges
@@ -235,11 +235,11 @@ classDiagram
 
 ## 2. Container Visibility & Interaction State Machine
 
-Container state is modeled cleanly across **three orthogonal dimensions** so combined states (such as *Rolled-Up + Chameleon Idle*, *Peeking over Quick-Hide*, or *Privacy-Masked during Peek*) never contradict or lose prior state:
+Container state is modeled cleanly across **three orthogonal dimensions** so combined states (such as *Rolled-Up + Adaptive Fade Idle*, *Peeking over Quick-Hide*, or *Privacy-Masked during Peek*) never contradict or lose prior state:
 
 1. **Workspace Layer State** (history-preserving across `Peek` and `Pause`).
-2. **Per-Container Collapse State** (`Expanded` vs. `RolledUp`) — orthogonal to Chameleon Idle!
-3. **Per-Container Idle/Wake State** (`Awake` vs. `ChameleonIdle`) — preserved even while `RolledUp`!
+2. **Per-Container Collapse State** (`Expanded` vs. `RolledUp`) — orthogonal to Adaptive Fade Idle!
+3. **Per-Container Idle/Wake State** (`Awake` vs. `AdaptiveFadeIdle`) — preserved even while `RolledUp`!
 
 ```mermaid
 stateDiagram-v2
@@ -270,10 +270,10 @@ stateDiagram-v2
         RolledUp --> Expanded : Click or Hover-Dwell >= delay
     }
 
-    state "3. Per-Container Chameleon Idle (Orthogonal)" as IdleLayer {
+    state "3. Per-Container Adaptive Fade Idle (Orthogonal)" as IdleLayer {
         [*] --> Awake
-        Awake --> ChameleonIdle : Idle timeout (Chameleon ON)
-        ChameleonIdle --> Awake : Hover / Focus
+        Awake --> AdaptiveFadeIdle : Idle timeout (Adaptive Fade ON)
+        AdaptiveFadeIdle --> Awake : Hover / Focus
     }
 ```
 
@@ -284,13 +284,13 @@ stateDiagram-v2
 | Priority | Mode / Policy | Deterministic Interaction Rule |
 | :---: | :--- | :--- |
 | **1 (Highest)** | **Paused Mode** (`FR-115`) | Suspends the Unified Desktop Canvas and restores native Windows Explorer desktop icon visibility; remembers underlying `QuickHidden` state upon Resume. |
-| **2** | **Windows High Contrast** (`NFR-026`) | Overrides Mica, Chameleon, custom background images, and Icon Tint with accessible OS High Contrast palette. |
+| **2** | **Windows High Contrast** (`NFR-026`) | Overrides Mica, Adaptive Fade, custom background images, and Icon Tint with accessible OS High Contrast palette. |
 | **3** | **Strict Privacy Lock** (`FR-046`, `FR-049`) | Keeps masked names, icons, titles, tooltips, and UIA names redacted across `DesktopVisible`, `RolledUp`, `Peeking`, and `Global Quick Search` until explicitly unlocked. |
 | **4** | **Auto-Privacy Masking** (`FR-044`, `FR-045`, `FR-049`) | Masks content when an app window has focus. **Safe-by-default on Peek**: triggering Peek keeps content masked unless the user explicitly opted into *"Unmask during Peek"* (`PrivacyPolicy.unmaskDuringPeek`). |
 | **5** | **Peek Overlay** (`FR-050`–`FR-055`) | Temporarily elevates Peek-enabled containers above open apps—even when `QuickHidden` is active underneath—and restores the exact prior layer (`DesktopVisible` or `QuickHidden`) on dismiss. Preserves per-container `RolledUp` state unless expanded while peeking. |
 | **6** | **Quick-Hide** (`FR-083`–`FR-085`) | Hides all non-excluded containers and ungrouped desktop items on the desktop layer while preserving their prior `RolledUp` states and coordinates. |
-| **7** | **Roll-Up** (`FR-080`–`FR-082`) | Collapses container body to header bar; remains orthogonal to `ChameleonIdle` and `Privacy` title masking. |
-| **8 (Lowest)** | **Chameleon Idle Fade** (`FR-056`–`FR-058`) | Applies resting transparency/blending to unfocused, unhovered containers (both `Expanded` and `RolledUp`). |
+| **7** | **Roll-Up** (`FR-080`–`FR-082`) | Collapses container body to header bar; remains orthogonal to `AdaptiveFadeIdle` and `Privacy` title masking. |
+| **8 (Lowest)** | **Adaptive Fade Idle Fade** (`FR-056`–`FR-058`) | Applies resting transparency/blending to unfocused, unhovered containers (both `Expanded` and `RolledUp`). |
 
 ---
 
@@ -328,5 +328,5 @@ flowchart TD
 With Phase 0 hardened by independent review, Phase 1 (System Architecture & Windows Technical Design) will evaluate and specify:
 1. **Technology Stack Selection**: Given our strict lightweight budgets (`NFR-001` ≤ 25 MB binary, `NFR-002` ≤ 60 MB idle RAM across 6 containers, `NFR-020` native x64 + ARM64), Phase 1 should prioritize lightweight native Win32 + DirectComposition/Direct2D stacks (e.g., **C++20/WinRT** or **Rust + `windows-rs`**) over heavier managed/self-contained UI frameworks (such as WinUI 3 / Windows App SDK or Electron) that risk breaching the footprint NFRs.
 2. **Unified Desktop Canvas & Shell Hosting Strategy**: Safe parenting across both Windows 10 and Windows 11 24H2's refactored `Progman`/`WorkerW` hierarchy, `FOLDERID_Desktop`/`PublicDesktop` + Shell PIDL enumeration, native Win32 `IContextMenu`/`IFileOperation` hosting, cloud placeholder guards (`NFR-031`), and ≤ 2 s `explorer.exe` crash recovery (`NFR-009`).
-3. **Rendering & Privacy Compositing Pipeline**: Wallpaper-sampled DirectComposition Mica emulation (so unfocused containers retain translucent Mica + arbitrary corner radius + strength sliders), capture-safe Privacy Mode rendering, Chameleon/Icon Tint shaders, and registry-free cloud badge/shortcut-arrow suppression.
+3. **Rendering & Privacy Compositing Pipeline**: Wallpaper-sampled DirectComposition Mica emulation (so unfocused containers retain translucent Mica + arbitrary corner radius + strength sliders), capture-safe Privacy Mode rendering, Adaptive Fade/Icon Tint shaders, and registry-free cloud badge/shortcut-arrow suppression.
 4. **Local IPC & CLI Bridge**: Current-user-SID-ACL'd named pipe protocol supporting `hedges.exe` automation (`FR-117`–`FR-119`).

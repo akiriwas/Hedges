@@ -280,7 +280,7 @@ internal sealed class InteractiveDesktopController : IDisposable
         var env = new EnvironmentRenderContext(
             IsWindowsHighContrast: highContrast,
             IsDesktopFocused: true,
-            IsChameleonEnabled: profile.Chameleon.Enabled,
+            IsAdaptiveFadeEnabled: profile.AdaptiveFade.Enabled,
             PrivacyPolicy: _workspace.PrivacyPolicy);
 
         var pinnedSet = new HashSet<Guid>(ActiveLayout.PinnedContainers.Select(c => c.Id));
@@ -291,7 +291,7 @@ internal sealed class InteractiveDesktopController : IDisposable
             var activeTab = container is TabStack ts ? ts.ActiveTab : null;
             var flags = new ContainerRuntimeFlags(
                 IsRolledUp: container.IsRolledUp,
-                IsChameleonIdle: false,
+                IsAdaptiveFadeIdle: false,
                 IsHovered: false,
                 IsExcludedFromQuickHide: container.ExcludeFromQuickHide,
                 IsIncludedInPeek: container.IncludeInPeek,
@@ -2068,7 +2068,7 @@ internal sealed class InteractiveDesktopController : IDisposable
         var env = new EnvironmentRenderContext(
             IsWindowsHighContrast: _display.IsHighContrastActive(),
             IsDesktopFocused: true,
-            IsChameleonEnabled: ActiveProfile.Chameleon.Enabled,
+            IsAdaptiveFadeEnabled: ActiveProfile.AdaptiveFade.Enabled,
             PrivacyPolicy: _workspace.PrivacyPolicy);
 
         var entries = new List<SearchIndexEntry>();

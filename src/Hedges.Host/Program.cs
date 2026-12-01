@@ -217,7 +217,7 @@ internal static class Program
                         activeProfile.DefaultTabStyle.ToString(),
                         activeProfile.HideCloudBadges,
                         activeProfile.HideShortcutArrows,
-                        activeProfile.Chameleon.Enabled),
+                        activeProfile.AdaptiveFade.Enabled),
                     Privacy: new PrivacyUpdateParams(
                         workspace.PrivacyPolicy.Enabled,
                         workspace.PrivacyPolicy.StrictLockActive,
@@ -519,7 +519,7 @@ internal static class Program
             }
             case IpcMethods.PreviewBegin:
             {
-                previewCheckpoint = activeProfile with { Chameleon = activeProfile.Chameleon with { } };
+                previewCheckpoint = activeProfile with { AdaptiveFade = activeProfile.AdaptiveFade with { } };
                 return JsonRpcResponse.Ok(req.Id);
             }
             case IpcMethods.PreviewStylePatch:
@@ -544,8 +544,8 @@ internal static class Program
                     activeProfile.HideCloudBadges = patch.HideCloudBadges.Value;
                 if (patch.HideShortcutArrows.HasValue)
                     activeProfile.HideShortcutArrows = patch.HideShortcutArrows.Value;
-                if (patch.ChameleonEnabled.HasValue)
-                    activeProfile.Chameleon = activeProfile.Chameleon with { Enabled = patch.ChameleonEnabled.Value };
+                if (patch.AdaptiveFadeEnabled.HasValue)
+                    activeProfile.AdaptiveFade = activeProfile.AdaptiveFade with { Enabled = patch.AdaptiveFadeEnabled.Value };
 
                 return JsonRpcResponse.Ok(req.Id);
             }

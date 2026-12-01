@@ -45,7 +45,7 @@ public sealed class ControlCenterContractsTests
     [Fact]
     public void StylePatchAndOnboardingParams_RoundTripUnderAotJson()
     {
-        var patch = new StylePatchParams(CornerRadiusPx: 18, Opacity: 0.72f, DefaultTabStyle: "Segmented", ChameleonEnabled: true);
+        var patch = new StylePatchParams(CornerRadiusPx: 18, Opacity: 0.72f, DefaultTabStyle: "Segmented", AdaptiveFadeEnabled: true);
         var req = JsonRpcRequest.Create("42", IpcMethods.PreviewStylePatch, JsonSerializer.SerializeToElement(patch, IpcJsonContext.Default.StylePatchParams));
         var wire = JsonSerializer.SerializeToUtf8Bytes(req, IpcJsonContext.Default.JsonRpcRequest);
         var parsedReq = JsonSerializer.Deserialize(wire, IpcJsonContext.Default.JsonRpcRequest);
@@ -55,7 +55,7 @@ public sealed class ControlCenterContractsTests
         Assert.NotNull(parsedPatch);
         Assert.Equal(18, parsedPatch.CornerRadiusPx);
         Assert.Equal("Segmented", parsedPatch.DefaultTabStyle);
-        Assert.True(parsedPatch.ChameleonEnabled);
+        Assert.True(parsedPatch.AdaptiveFadeEnabled);
 
         var onboard = new OnboardingApplyParams("starter", true);
         var obJson = JsonSerializer.Serialize(onboard, IpcJsonContext.Default.OnboardingApplyParams);

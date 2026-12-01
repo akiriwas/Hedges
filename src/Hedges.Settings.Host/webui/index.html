@@ -237,8 +237,8 @@
             <input type="range" id="rngMatStrength" min="0" max="100" step="5" value="80" />
           </div>
           <div class="row">
-            <div class="row-left"><div class="row-title">Chameleon Idle Fade</div><div class="row-desc">Fade containers smoothly when desktop is idle; wake on hover.</div></div>
-            <input type="checkbox" id="chkChameleon" />
+            <div class="row-left"><div class="row-title">Adaptive Idle Fade</div><div class="row-desc">Fade containers smoothly when desktop is idle; wake on hover.</div></div>
+            <input type="checkbox" id="chkAdaptiveFade" />
           </div>
           <div class="row">
             <div class="row-left"><div class="row-title">Hide Cloud Sync Badges</div><div class="row-desc">Registry-free badge suppression for OneDrive/Dropbox icons (FR-077).</div></div>
@@ -591,7 +591,7 @@ SOFTWARE.</pre>
     const msPct = Math.round((s.style.materialStrength || 0.8) * 100);
     document.getElementById('rngMatStrength').value = msPct;
     document.getElementById('lblMatStrength').textContent = msPct;
-    document.getElementById('chkChameleon').checked = !!s.style.chameleonEnabled;
+    document.getElementById('chkAdaptiveFade').checked = !!s.style.adaptiveFadeEnabled;
     document.getElementById('chkHideCloud').checked = !!s.style.hideCloudBadges;
     document.getElementById('chkHideArrows').checked = !!s.style.hideShortcutArrows;
 
@@ -754,7 +754,7 @@ SOFTWARE.</pre>
     document.getElementById('lblMatStrength').textContent = v;
     sendLiveStylePatch({ materialStrength: v / 100 });
   };
-  document.getElementById('chkChameleon').onchange = e => sendLiveStylePatch({ chameleonEnabled: e.target.checked });
+  document.getElementById('chkAdaptiveFade').onchange = e => sendLiveStylePatch({ adaptiveFadeEnabled: e.target.checked });
   document.getElementById('chkHideCloud').onchange = e => sendLiveStylePatch({ hideCloudBadges: e.target.checked });
   document.getElementById('chkHideArrows').onchange = e => sendLiveStylePatch({ hideShortcutArrows: e.target.checked });
 

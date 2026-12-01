@@ -18,7 +18,7 @@ public enum WorkspaceLayerState
 
 public readonly record struct ContainerRuntimeFlags(
     bool IsRolledUp,
-    bool IsChameleonIdle,
+    bool IsAdaptiveFadeIdle,
     bool IsHovered,
     bool IsExcludedFromQuickHide,
     bool IsIncludedInPeek,
@@ -28,14 +28,14 @@ public readonly record struct ContainerRuntimeFlags(
 public readonly record struct EnvironmentRenderContext(
     bool IsWindowsHighContrast,
     bool IsDesktopFocused,
-    bool IsChameleonEnabled,
+    bool IsAdaptiveFadeEnabled,
     PrivacyPolicy PrivacyPolicy);
 
 public readonly record struct EffectiveContainerRenderState(
     bool IsVisible,
     bool IsElevatedAboveApps,
     bool IsRolledUp,
-    bool IsChameleonIdleApplied,
+    bool IsAdaptiveFadeIdleApplied,
     bool UseHighContrastPalette,
     bool MaskFileNames,
     bool MaskIconImages,
@@ -131,7 +131,7 @@ public sealed class DesktopStateMachine
                 IsVisible: false,
                 IsElevatedAboveApps: false,
                 IsRolledUp: flags.IsRolledUp,
-                IsChameleonIdleApplied: false,
+                IsAdaptiveFadeIdleApplied: false,
                 UseHighContrastPalette: env.IsWindowsHighContrast,
                 MaskFileNames: false,
                 MaskIconImages: false,
@@ -151,7 +151,7 @@ public sealed class DesktopStateMachine
                 IsVisible: false,
                 IsElevatedAboveApps: false,
                 IsRolledUp: flags.IsRolledUp,
-                IsChameleonIdleApplied: false,
+                IsAdaptiveFadeIdleApplied: false,
                 UseHighContrastPalette: env.IsWindowsHighContrast,
                 MaskFileNames: false,
                 MaskIconImages: false,
@@ -159,7 +159,7 @@ public sealed class DesktopStateMachine
                 SuppressTooltipsAndRedactUia: false);
         }
 
-        // Priority 2: High Contrast overrides Chameleon idle fade / visual translucency.
+        // Priority 2: High Contrast overrides Adaptive Fade idle state / visual translucency.
         bool useHighContrast = env.IsWindowsHighContrast;
 
         // Priority 3 & 4: Privacy Mode (Strict Lock > Auto-Privacy, safe-by-default on Peek).
@@ -169,15 +169,15 @@ public sealed class DesktopStateMachine
         bool maskIcons = privacyApplies && policy.MaskIconImages;
         bool maskTitles = privacyApplies && policy.MaskContainerTitles;
 
-        // Priority 7 & 8: Roll-Up is orthogonal to ChameleonIdle; ChameleonIdle applies even when RolledUp
+        // Priority 7 & 8: Roll-Up is orthogonal to AdaptiveFadeIdle; AdaptiveFadeIdle applies even when RolledUp
         // unless hovered, Peeking, or suppressed by High Contrast.
-        bool chameleonIdle = !useHighContrast && env.IsChameleonEnabled && !isElevated && flags.IsChameleonIdle && !flags.IsHovered;
+        bool adaptiveFadeIdle = !useHighContrast && env.IsAdaptiveFadeEnabled && !isElevated && flags.IsAdaptiveFadeIdle && !flags.IsHovered;
 
         return new EffectiveContainerRenderState(
             IsVisible: true,
             IsElevatedAboveApps: isElevated,
             IsRolledUp: flags.IsRolledUp,
-            IsChameleonIdleApplied: chameleonIdle,
+            IsAdaptiveFadeIdleApplied: adaptiveFadeIdle,
             UseHighContrastPalette: useHighContrast,
             MaskFileNames: maskNames,
             MaskIconImages: maskIcons,

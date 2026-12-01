@@ -150,7 +150,7 @@ Hedges/
 │   ├── Hedges.Rendering.DComp/          # Windows-only D3D11 + Direct2D 1.3 + DirectComposition + UIA
 │   │   ├── Device/                      # Minimum-Power D3D11/D2D/DComp/WIC manager + device-lost recovery
 │   │   ├── Visuals/                     # Per-container IDCompositionSurface, sparse VirtualSurface, IDCompositionAnimation
-│   │   ├── Effects/                     # Wallpaper-sampled Mica (TranscodedWallpaper watch), Chameleon, Icon Tint, Privacy Blur
+│   │   ├── Effects/                     # Wallpaper-sampled Mica (TranscodedWallpaper watch), Adaptive Fade, Icon Tint, Privacy Blur
 │   │   ├── Icons/                       # Bounded LRU atlas (SHIL_EXTRALARGE/JUMBO) + selective IDO_SHGIOI_LINK overlay
 │   │   ├── TextInput/                   # On-demand borderless RICHEDIT50W/EDIT native IME/RTL overlay host
 │   │   └── Accessibility/               # Win32 UI Automation (IRawElementProvider* + Control Patterns + Privacy Redaction)

@@ -8,7 +8,7 @@ Hedges is guided by five core design principles:
 
 1. **Non-Destructive & Shell-Safe**: Hedges never corrupts, permanently hides, or destructively moves user files behind proprietary storage. Native files stay in their real Windows Desktop directories (`FOLDERID_Desktop` and `FOLDERID_PublicDesktop`, fully OneDrive Known Folder Move safe); uninstalling or pausing Hedges cleanly restores the standard Windows desktop.
 2. **Unified Virtual + Folder Model**: Users can combine **Hedges** (virtual groups over native desktop items and virtual Shell objects, automated by Rules) and **Portals** (live interactive windows into any real directory anywhere on disk, LAN, or cloud sync) seamlessly—even inside the same **Tab Stack**.
-3. **Zero Bloat, Zero Telemetry, Consumer-First**: Inspired by the lightweight ethos of Portals and modern open-source Windows 11 organizers, Hedges carries zero commercial DRM, zero account sign-in, zero cross-promotional upsells, and **zero telemetry**.
+3. **Zero Bloat, Zero Telemetry, Consumer-First**: Engineered around a lightweight, open-source ethos with zero commercial DRM, zero account sign-in, zero cross-promotional upsells, and **zero telemetry**.
 4. **Windows 11 Native Aesthetics with Windows 10 Grace**: Embraces Windows 11 Mica-matched translucency, rounded corners, dynamic Light/Dark theming, and Per-Monitor DPI v2, while degrading gracefully to Acrylic/Blur/Solid styles on Windows 10.
 5. **Keyboard, Presentation & Script Friendly**: Built for modern workflows—instant screen-sharing privacy (**Privacy Mode**), instant over-window file access (**Peek**), universal **Quick Search**, non-colliding OS-respectful hotkeys, and scriptable **CLI Automation**.
 
@@ -26,7 +26,7 @@ Hedges is guided by five core design principles:
 | **Desktop Page** | A horizontal virtual desktop canvas managed by Hedges, allowing users to swipe or switch between separate sets of non-pinned containers. |
 | **Layout** | A uniquely named, savable workspace arrangement containing pages, pinned containers, container geometries, and an optionally linked **Style Profile**. |
 | **Snapshot** | A point-in-time backup of the active desktop layout, ungrouped icon positions, and container states (captured manually or automatically before major changes) for instant rollback. |
-| **Style Profile** | A uniquely named, reusable visual preset (theme, material, colors, opacity, corner radius, typography, spacing, icon tint, Chameleon settings). |
+| **Style Profile** | A uniquely named, reusable visual preset (theme, material, colors, opacity, corner radius, typography, spacing, icon tint, Adaptive Fade settings). |
 | **Display Setup** | A saved monitor topology signature (hardware monitor target/path IDs, serial/EDID hashes, count, resolutions, scaling, arrangement) mapped to a preferred Layout. |
 
 ---
@@ -40,7 +40,7 @@ Hedges is guided by five core design principles:
 3. **The Multi-Monitor & Laptop Commuter ("Docking Power User")**  
    Switches daily between a HiDPI laptop panel and a multi-monitor desk dock. Demands rock-solid **Display Setups** (immune to DisplayPort sleep/wake glitches), automatic **Snapshots**, Per-Monitor DPI accuracy, and zero scrambled icons on resolution changes.
 4. **The Aesthetic Minimalist ("Desktop Customizer")**  
-   Cares deeply about clean wallpapers and visual harmony. Uses **Windows 11 Mica**, **Dynamic Light/Dark Mode**, **Chameleon**, **Icon Tint + Eyedropper**, **Cloud Sync Badge Hiding**, **Custom Background Images**, **Style Profiles**, and **Copy/Paste Style**.
+   Cares deeply about clean wallpapers and visual harmony. Uses **Windows 11 Mica**, **Dynamic Light/Dark Mode**, **Adaptive Fade**, **Icon Tint + Eyedropper**, **Cloud Sync Badge Hiding**, **Custom Background Images**, **Style Profiles**, and **Copy/Paste Style**.
 5. **The Workflow Automator ("Power User")**  
    Uses deep folder hierarchies, keyboard launchers, Virtual Desktops, AutoHotkey, or Stream Deck. Relies on **Folder Portals** with **Live Filtering** and **Home** navigation, **Global Quick Search**, **Tabbed Portals**, and **CLI Automation**.
 
@@ -60,7 +60,7 @@ Hedges organizes its core desktop capabilities across three progressive release 
 | Tabbed Containers (4 Styles + Mixed Tabs) | **Full + Mixed Tabs (T2)** | `FR-014`–`FR-022` |
 | Privacy Mode (Mask Names/Icons/Titles) | **Full + Ungrouped Coverage (T2)** | `FR-042`–`FR-049` |
 | Peek Overlay | **Full (T2)** | `FR-050`–`FR-055` |
-| Chameleon Wallpaper Blending | **Full (T2)** | `FR-056`–`FR-058`, `FR-063` |
+| Adaptive Fade Wallpaper Blending | **Full (T2)** | `FR-056`–`FR-058`, `FR-063` |
 | Icon Tint + Wallpaper Eyedropper | **Full (T2)** | `FR-059`–`FR-062` |
 | Win11 Mica + Dynamic Light/Dark Modes | **Auto Light/Dark + Win10 Blur (T1); Mica/Classic (T2)** | `FR-064`–`FR-067` |
 | Cloud Sync Badge Hiding (OneDrive etc.) | **Full (T2)** | `FR-077`–`FR-078` |
@@ -97,7 +97,7 @@ Expands desktop organization with privacy, search, tab stacking, visual effects,
 - **Tab Stacks** (4 tab styles, mixed Hedge+Portal stacks, drag files onto tab headers, custom tab colors).
 - **Peek Overlay** (non-colliding default hotkey + optional opt-in `Win+Space`, taskbar/tray trigger, drag-and-drop into open windows).
 - **Windows 11 Mica-matched backdrop**, **Classic theme**, granular corner radius & material strength, intelligent display-edge margins, custom background images, flexible header placement, fine-grained typography/spacing, **Named Style Profiles** linked to **Named Layouts**, **Cloud Sync Badge & Shortcut Arrow hiding**, and **Hedges-owned Portal Undo (`Ctrl+Z`)**.
-- **Chameleon** wallpaper blending + **Icon Tint** with built-in **Eyedropper**.
+- **Adaptive Fade** wallpaper blending + **Icon Tint** with built-in **Eyedropper**.
 - **Desktop Pages** (multi-page swipe/hotkey/indicator navigation, Layout-owned pinning).
 - **Auto-Organization Rules Engine** (extensions, categories, wildcards/regex with ReDoS bounds, age rules, priorities, exclusions, dry-run preview, Office safe-save & `F2` rename protection).
 - **Display Setups** (debounced automatic switch or prompt on dock/undock, resolution scaling modes).
@@ -125,8 +125,8 @@ The following items are **explicitly excluded** from Hedges:
 
 The following ideas are intentionally deferred beyond v1 so initial delivery stays laser-focused on **files, folders, and shortcuts**, while our domain model (`docs/05-domain-model-and-state-machines.md`) and `NFR-030` preserve clean extension points for them:
 
-- [ ] **Extensible Desktop Widget Containers** *(inspired by Nimi Places & iTop Easy Desktop)*:
-  - Lightweight built-in utility containers implementing `LeafContainer` and sharing snapping, styling, Mica/Chameleon, Roll-Up, Privacy Mode, and Tab Stack lifecycles:
+- [ ] **Extensible Desktop Widget Containers**:
+  - Lightweight built-in utility containers implementing `LeafContainer` and sharing snapping, styling, Mica/Adaptive Fade, Roll-Up, Privacy Mode, and Tab Stack lifecycles:
     - **Sticky Notes / Markdown Scratchpad** widget
     - **Quick To-Do / Checklist** widget
     - **Image / Media Gallery Preview** widget

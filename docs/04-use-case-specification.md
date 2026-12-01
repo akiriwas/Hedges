@@ -26,7 +26,7 @@ flowchart LR
         CORE["Containers: Hedges, Portals & Tab Stacks"]
         SEARCH["Portal Live Filter & Global Quick Search"]
         PRIV["Privacy Mode, Peek, Roll-Up & Quick-Hide"]
-        STYLE["Mica/Themes, Chameleon, Icon Tint & Profiles"]
+        STYLE["Mica/Themes, Adaptive Fade, Icon Tint & Profiles"]
         AUTO["Auto-Organize Rules, Pages & Layouts"]
         CTRL["Control Center, Tray, CLI & Portability"]
     end
@@ -269,7 +269,7 @@ flowchart LR
   - **A3 (Reduced Motion Enabled)**: Transitions execute instantaneously (`NFR-027`).
 - **Exception Flows**:
   - **E1 (Headerless Container)**: When title visibility is *Never* (`FR-071`), the user rolls up or expands via right-click context menu or hover corner grip.
-- **Postconditions**: Rolled-up state is persisted across restarts and preserves orthogonal Chameleon idle state.
+- **Postconditions**: Rolled-up state is persisted across restarts and preserves orthogonal Adaptive Fade idle state.
 
 ---
 
@@ -369,22 +369,22 @@ flowchart LR
 
 ---
 
-### UC-17: Configure Chameleon Blending and Icon Tint with Eyedropper
+### UC-17: Configure Adaptive Fade Blending and Icon Tint with Eyedropper
 - **Tier**: T2 | **Actors**: Primary User, Windows Shell & OS Events
 - **Linked Requirements**: `FR-056`, `FR-057`, `FR-058`, `FR-059`, `FR-060`, `FR-061`, `FR-062`, `FR-063` | `NFR-003`, `NFR-004`, `NFR-023`
 - **Preconditions**: Desktop displays a wallpaper and containers/icons.
-- **Trigger**: User enables Chameleon or Icon Tint in Control Center, or Windows changes the wallpaper.
+- **Trigger**: User enables Adaptive Fade or Icon Tint in Control Center, or Windows changes the wallpaper.
 - **Main Success Scenario**:
-  1. User enables **Chameleon** (`FR-056`) and adjusts Idle Fade strength and wake-up timing (`FR-057`, `FR-058`).
+  1. User enables **Adaptive Fade** (`FR-056`) and adjusts Idle Fade strength and wake-up timing (`FR-057`, `FR-058`).
   2. Hedges samples wallpaper colors behind each container and softly blends idle containers (both expanded and rolled-up) into the wallpaper, smoothly waking on hover (`NFR-004`).
   3. User enables **Global Icon Tint** (`FR-059`), clicks the **Eyedropper** tool (`FR-061`) to sample a wallpaper accent pixel, and sets tint intensity to 65% (`FR-062`), tinting icons across Hedges, Portals, and ungrouped desktop items.
   4. User applies a warm amber per-container Icon Tint override on `"Urgent"` Hedge (`FR-060`).
-  5. When Windows Spotlight changes the wallpaper, Hedges re-samples Chameleon blending automatically within 2 seconds (`FR-063`, `NFR-003`).
+  5. When Windows Spotlight changes the wallpaper, Hedges re-samples Adaptive Fade blending automatically within 2 seconds (`FR-063`, `NFR-003`).
 - **Alternate Flows**:
-  - **A1 (Animated Wallpaper Utility)**: Chameleon falls back cleanly to static/throttled sampling to stay within ≤ 0.5% idle CPU (`NFR-003`, `NFR-023`).
+  - **A1 (Animated Wallpaper Utility)**: Adaptive Fade falls back cleanly to static/throttled sampling to stay within ≤ 0.5% idle CPU (`NFR-003`, `NFR-023`).
 - **Exception Flows**:
   - **E1 (Eyedropper Cancelled)**: Pressing `Esc` cancels sampling and restores the prior color.
-- **Postconditions**: Chameleon and Icon Tint configurations apply live and persist.
+- **Postconditions**: Adaptive Fade and Icon Tint configurations apply live and persist.
 
 ---
 
