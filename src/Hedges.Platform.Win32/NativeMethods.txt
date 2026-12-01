@@ -34,6 +34,9 @@ GetModuleHandleW
 GetSystemMetrics
 LoadCursorW
 LoadIconW
+LoadImageW
+GDI_IMAGE_TYPE
+IMAGE_FLAGS
 IDC_ARROW
 IDI_APPLICATION
 WNDCLASS_STYLES

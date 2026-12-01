@@ -37,19 +37,51 @@ public sealed unsafe class TrayIconService : IDisposable
     private const uint TrayIconUid = 1;
 
     private nint _ownerHwnd;
+    private HICON _loadedIcon;
     private bool _added;
     private bool _disposed;
 
     public bool Install(nint ownerHwnd, string tooltip = "Hedges — Desktop Organizer")
     {
         _ownerHwnd = ownerHwnd;
+        if (_loadedIcon != HICON.Null)
+        {
+            PInvoke.DestroyIcon(_loadedIcon);
+            _loadedIcon = default;
+        }
+
+        // Load our embedded Win32 application icon (#32512) at exact System Tray DPI metrics; fallback to system default.
+        HMODULE hMod = PInvoke.GetModuleHandle((PCWSTR)null);
+        int cx = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CXSMICON);
+        int cy = PInvoke.GetSystemMetrics(SYSTEM_METRICS_INDEX.SM_CYSMICON);
+        HANDLE hImg = PInvoke.LoadImage(
+            new HINSTANCE(hMod.Value),
+            PInvoke.IDI_APPLICATION,
+            GDI_IMAGE_TYPE.IMAGE_ICON,
+            cx > 0 ? cx : 16,
+            cy > 0 ? cy : 16,
+            IMAGE_FLAGS.LR_DEFAULTCOLOR);
+
+        HICON iconHandle;
+        if (hImg != HANDLE.Null)
+        {
+            _loadedIcon = new HICON(hImg.Value);
+            iconHandle = _loadedIcon;
+        }
+        else
+        {
+            iconHandle = PInvoke.LoadIcon(new HINSTANCE(hMod.Value), PInvoke.IDI_APPLICATION);
+            if (iconHandle == HICON.Null)
+                iconHandle = PInvoke.LoadIcon(HINSTANCE.Null, PInvoke.IDI_APPLICATION);
+        }
+
         NOTIFYICONDATAW nid = default;
         nid.cbSize = (uint)sizeof(NOTIFYICONDATAW);
         nid.hWnd = new HWND((void*)ownerHwnd);
         nid.uID = TrayIconUid;
         nid.uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_MESSAGE | NOTIFY_ICON_DATA_FLAGS.NIF_ICON | NOTIFY_ICON_DATA_FLAGS.NIF_TIP;
         nid.uCallbackMessage = WmTrayCallback;
-        nid.hIcon = PInvoke.LoadIcon(HINSTANCE.Null, PInvoke.IDI_APPLICATION);
+        nid.hIcon = iconHandle;
 
         var tipSpan = tooltip.AsSpan();
         int len = Math.Min(tipSpan.Length, 127);
@@ -207,6 +239,12 @@ public sealed unsafe class TrayIconService : IDisposable
             nid.uID = TrayIconUid;
             PInvoke.Shell_NotifyIcon(NOTIFY_ICON_MESSAGE.NIM_DELETE, &nid);
             _added = false;
+        }
+
+        if (_loadedIcon != HICON.Null)
+        {
+            PInvoke.DestroyIcon(_loadedIcon);
+            _loadedIcon = default;
         }
     }
 }

@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/hedges-logo.png" alt="Hedges logo" width="128" /></p>
+
 # Hedges — Requirements & System Architecture Specification
 
 **Hedges** is a lightweight, open-source Windows desktop organization application combining rule-driven virtual desktop grouping, live interactive Folder Portals, Tab Stacks, Windows 11 Mica/Acrylic backdrops, Privacy Mode, Global Quick Search, and scriptable CLI automation—engineered from the ground up with zero telemetry and minimal memory footprint.

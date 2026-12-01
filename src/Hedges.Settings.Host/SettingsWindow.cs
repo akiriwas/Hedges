@@ -137,6 +137,8 @@ public static partial class SettingsWindow
         public unsafe bool CreateWindow()
         {
             nint hInstance = GetModuleHandleW(null);
+            nint hBigIcon = LoadImageW(hInstance, (nint)32512, 1, GetSystemMetrics(11), GetSystemMetrics(12), 0);
+            nint hSmallIcon = LoadImageW(hInstance, (nint)32512, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0);
             fixed (char* cls = WindowClassName)
             {
                 var wc = new WNDCLASSEXW
@@ -144,6 +146,8 @@ public static partial class SettingsWindow
                     cbSize = (uint)sizeof(WNDCLASSEXW),
                     lpfnWndProc = &StaticWndProc,
                     hInstance = hInstance,
+                    hIcon = hBigIcon,
+                    hIconSm = hSmallIcon,
                     hCursor = LoadCursorW(nint.Zero, (nint)32512), // IDC_ARROW
                     hbrBackground = (nint)6, // COLOR_WINDOW + 1
                     lpszClassName = cls
@@ -429,6 +433,9 @@ public static partial class SettingsWindow
 
     [LibraryImport("user32.dll")]
     private static partial nint LoadCursorW(nint hInstance, nint cursorName);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint LoadImageW(nint hInstance, nint name, uint type, int cx, int cy, uint fuLoad);
 
     [LibraryImport("user32.dll")]
     private static unsafe partial int GetMessageW(MSG* msg, nint hwnd, uint min, uint max);

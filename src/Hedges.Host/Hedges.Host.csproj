@@ -6,6 +6,7 @@
     <PlatformTarget Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</PlatformTarget>
     <RootNamespace>Hedges.Host</RootNamespace>
     <AssemblyName>hedges-host</AssemblyName>
+    <ApplicationIcon>..\..\assets\hedges.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <PublishAot>true</PublishAot>
     <ServerGarbageCollection>false</ServerGarbageCollection>
