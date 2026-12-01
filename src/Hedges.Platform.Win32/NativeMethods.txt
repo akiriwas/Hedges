@@ -76,8 +76,13 @@ GetKeyState
 VIRTUAL_KEY
 CreatePopupMenu
 AppendMenuW
+InsertMenuW
 TrackPopupMenu
 DestroyMenu
+WM_INITMENUPOPUP
+WM_DRAWITEM
+WM_MEASUREITEM
+WM_MENUCHAR
 
 // Shell, OLE, Known Folders, Icons, Launch & Tray
 OleInitialize
@@ -85,6 +90,12 @@ OleUninitialize
 CoTaskMemFree
 SHGetKnownFolderIDList
 SHGetKnownFolderPath
+SHGetDesktopFolder
+IShellFolder
+IContextMenu
+IContextMenu2
+IContextMenu3
+CMINVOKECOMMANDINFO
 FOLDERID_Desktop
 FOLDERID_PublicDesktop
 SHGetSetSettings

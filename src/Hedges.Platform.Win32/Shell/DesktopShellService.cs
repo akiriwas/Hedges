@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Hedges.Core.Domain;
+using Hedges.Platform.Win32.Desktop;
 using Microsoft.Win32;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -156,6 +157,151 @@ public static unsafe class DesktopShellService
         {
             var res = PInvoke.ShellExecute(HWND.Null, verb, exe, args, (PCWSTR)null, SHOW_WINDOW_CMD.SW_SHOWNORMAL);
             return (nint)res.Value > 32;
+        }
+    }
+
+    private static IContextMenu3* s_activeCtxMenu3;
+    private static IContextMenu2* s_activeCtxMenu2;
+
+    private static LRESULT? ForwardShellContextMenuMsg(uint msg, WPARAM wParam, LPARAM lParam)
+    {
+        try
+        {
+            if (s_activeCtxMenu3 is not null)
+            {
+                LRESULT lr = default;
+                s_activeCtxMenu3->HandleMenuMsg2(msg, wParam, lParam, &lr);
+                return lr;
+            }
+            if (s_activeCtxMenu2 is not null)
+            {
+                s_activeCtxMenu2->HandleMenuMsg(msg, wParam, lParam);
+                return new LRESULT(0);
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>
+    /// Shows the real native Windows Desktop background Shell context menu (Display settings, Personalize,
+    /// New -> Folder/Document, Paste, Terminal, third-party Shell extensions) with Hedges actions prepended at the top.
+    /// Returns the chosen custom Hedges command ID (1..999) if a Hedges item was selected, 0 if a native Windows Shell
+    /// command was invoked, or null if cancelled/failed.
+    /// </summary>
+    public static uint? ShowDesktopBackgroundContextMenu(
+        nint ownerHwnd,
+        IReadOnlyList<(uint Id, string Label)> customTopItems)
+    {
+        const uint ShellCmdFirst = 1000;
+        const uint ShellCmdLast = 0x7FFF;
+
+        IShellFolder* desktopFolder = null;
+        IContextMenu* ctxMenu = null;
+        IContextMenu2* ctxMenu2 = null;
+        IContextMenu3* ctxMenu3 = null;
+        HMENU menu = PInvoke.CreatePopupMenu();
+        if (menu == HMENU.Null) return null;
+
+        try
+        {
+            var hwnd = new HWND((void*)ownerHwnd);
+            PInvoke.SHGetDesktopFolder(&desktopFolder);
+            if (desktopFolder is null) return null;
+
+            Guid iidCtx = typeof(IContextMenu).GUID;
+            desktopFolder->CreateViewObject(hwnd, &iidCtx, (void**)&ctxMenu);
+            if (ctxMenu is null) return null;
+
+            // Populate native Windows Desktop background menu items starting at ID 1000.
+            ctxMenu->QueryContextMenu(menu, 0, ShellCmdFirst, ShellCmdLast, 0 /* CMF_NORMAL */);
+
+            // Query IContextMenu3 / IContextMenu2 so lazy submenus like "New ->" initialize cleanly.
+            Guid iidCtx3 = typeof(IContextMenu3).GUID;
+            if (ctxMenu->QueryInterface(&iidCtx3, (void**)&ctxMenu3).Failed)
+                ctxMenu3 = null;
+            if (ctxMenu3 is null)
+            {
+                Guid iidCtx2 = typeof(IContextMenu2).GUID;
+                if (ctxMenu->QueryInterface(&iidCtx2, (void**)&ctxMenu2).Failed)
+                    ctxMenu2 = null;
+            }
+
+            // Prepend Hedges actions cleanly at the top (IDs 1..999).
+            uint insertPos = 0;
+            foreach (var (id, label) in customTopItems)
+            {
+                if (id == 0)
+                {
+                    PInvoke.InsertMenu(menu, insertPos++, MENU_ITEM_FLAGS.MF_BYPOSITION | MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
+                }
+                else
+                {
+                    fixed (char* pLabel = label)
+                    {
+                        PInvoke.InsertMenu(menu, insertPos++, MENU_ITEM_FLAGS.MF_BYPOSITION | MENU_ITEM_FLAGS.MF_STRING, id, pLabel);
+                    }
+                }
+            }
+            if (customTopItems.Count > 0)
+            {
+                PInvoke.InsertMenu(menu, insertPos, MENU_ITEM_FLAGS.MF_BYPOSITION | MENU_ITEM_FLAGS.MF_SEPARATOR, 0, (PCWSTR)null);
+            }
+
+            System.Drawing.Point pt = default;
+            PInvoke.GetCursorPos(&pt);
+            PInvoke.SetForegroundWindow(hwnd);
+
+            s_activeCtxMenu3 = ctxMenu3;
+            s_activeCtxMenu2 = ctxMenu2;
+            DesktopHostWindow.ActiveShellMenuHook = &ForwardShellContextMenuMsg;
+
+            uint selected;
+            try
+            {
+                var res = PInvoke.TrackPopupMenu(
+                    menu,
+                    TRACK_POPUP_MENU_FLAGS.TPM_RIGHTBUTTON | TRACK_POPUP_MENU_FLAGS.TPM_RETURNCMD | TRACK_POPUP_MENU_FLAGS.TPM_NONOTIFY,
+                    pt.X,
+                    pt.Y,
+                    0,
+                    hwnd,
+                    (RECT*)null);
+                selected = unchecked((uint)res.Value);
+            }
+            finally
+            {
+                DesktopHostWindow.ActiveShellMenuHook = null;
+                s_activeCtxMenu3 = null;
+                s_activeCtxMenu2 = null;
+            }
+
+            PInvoke.PostMessage(hwnd, 0, 0, 0);
+
+            if (selected == 0) return null;
+            if (selected < ShellCmdFirst) return selected;
+
+            var ici = new CMINVOKECOMMANDINFO
+            {
+                cbSize = (uint)sizeof(CMINVOKECOMMANDINFO),
+                hwnd = hwnd,
+                lpVerb = new PCSTR((byte*)(nuint)(selected - ShellCmdFirst)),
+                nShow = (int)SHOW_WINDOW_CMD.SW_SHOWNORMAL
+            };
+            ctxMenu->InvokeCommand(&ici);
+            return 0; // Native Windows Shell command executed
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (ctxMenu3 is not null) ctxMenu3->Release();
+            if (ctxMenu2 is not null) ctxMenu2->Release();
+            if (ctxMenu is not null) ctxMenu->Release();
+            if (desktopFolder is not null) desktopFolder->Release();
+            PInvoke.DestroyMenu(menu);
         }
     }
 

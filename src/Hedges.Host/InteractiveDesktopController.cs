@@ -956,8 +956,53 @@ internal sealed class InteractiveDesktopController : IDisposable
                     CreatePortalFromHostRect(rb.Value, picked);
             }
         }
+        else
+        {
+            ShowEmptyDesktopContextMenu();
+        }
 
         RenderNow();
+    }
+
+    private void ShowEmptyDesktopContextMenu()
+    {
+        var choice = DesktopShellService.ShowDesktopBackgroundContextMenu(_window.Hwnd, [
+            (1, "Configure Hedges..."),
+            (2, "Create New Hedge"),
+            (3, "Create Folder Portal..."),
+            (4, _stateMachine.IsUnderlyingQuickHidden ? "Restore Desktop (Quick-Hide Off)" : "Quick-Hide Desktop")
+        ]);
+        _window.EnsureBottomZOrder();
+
+        switch (choice)
+        {
+            case 1:
+                LaunchControlCenterProcess(onboarding: false);
+                break;
+            case 2:
+                CreateEmptyHedgeOnPrimary();
+                break;
+            case 3:
+            {
+                var picked = DesktopShellService.PickFolderDialog(_window.Hwnd);
+                if (!string.IsNullOrWhiteSpace(picked))
+                    CreatePortalProgrammatically(picked, "primary", null, null, 420, 320, false);
+                break;
+            }
+            case 4:
+                _stateMachine.ToggleQuickHide();
+                _workspace.IsQuickHidden = _stateMachine.IsUnderlyingQuickHidden;
+                _store.SaveWorkspace(_workspace);
+                break;
+            case 0:
+            {
+                // A native Windows Desktop Shell command (e.g., New -> Folder, Paste, Refresh) ran -> sync items!
+                var live = DesktopShellService.EnumerateDesktopItems();
+                SyncLiveDesktopItemsIntoExistingHedges(live);
+                PreloadIcons(live.Select(i => (i.ShellPidlOrParsingName, i.IsFolder)));
+                break;
+            }
+        }
     }
 
     private void OnMouseWheel(int x, int y, int delta)

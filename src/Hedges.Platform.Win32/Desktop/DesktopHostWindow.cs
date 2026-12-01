@@ -32,6 +32,7 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     public const uint WmInvokeUi = PInvoke.WM_USER + 101;
 
     private static DesktopHostWindow? s_activeInstance;
+    internal static delegate*<uint, WPARAM, LPARAM, LRESULT?> ActiveShellMenuHook;
 
     private readonly uint _taskbarCreatedMsg;
     private readonly Action<string>? _log;
@@ -466,6 +467,14 @@ public sealed unsafe class DesktopHostWindow : IDisposable
     private static LRESULT StaticWndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
     {
         var inst = s_activeInstance;
+        if (ActiveShellMenuHook is not null &&
+            (msg == PInvoke.WM_INITMENUPOPUP || msg == PInvoke.WM_DRAWITEM || msg == PInvoke.WM_MEASUREITEM || msg == PInvoke.WM_MENUCHAR))
+        {
+            var handled = ActiveShellMenuHook(msg, wParam, lParam);
+            if (handled.HasValue)
+                return handled.Value;
+        }
+
         if (inst is not null)
         {
             if (msg == PInvoke.WM_NCHITTEST)
