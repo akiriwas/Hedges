@@ -6,8 +6,8 @@
     <PublishDir Condition="'$(PublishDir)' == ''">..\..\artifacts\win-$(InstallerPlatform)</PublishDir>
     <OutputName>Hedges-$(PackageVersion)-win-$(InstallerPlatform)</OutputName>
     <DefineConstants>PublishDir=$(PublishDir);PackageVersion=$(PackageVersion);RepoRoot=..\..</DefineConstants>
-    <!-- Suppress ICE61 (AllowSameVersionUpgrades) informational notice -->
-    <SuppressIces>ICE61</SuppressIces>
+    <!-- Suppress ICE61 (AllowSameVersionUpgrades) and ICE91 (informational warning for strictly per-user MSIs) -->
+    <SuppressIces>ICE61;ICE91</SuppressIces>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
