@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using Hedges.Core.Geometry;
 using Hedges.Platform.Win32.Shell;
 using Windows.Win32;
 using Windows.Win32.Foundation;
@@ -715,15 +716,11 @@ public sealed unsafe class DirectCompositionHost : IDisposable
                 dc->PushAxisAlignedClip(&clipRect, D2D1_ANTIALIAS_MODE.D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
                 try
                 {
-                    float viewportHeight = heightPx - HeaderHeightPx;
-                    float totalHeight;
-
                     if (c.IsPortal && c.ViewMode != Hedges.Core.Domain.PortalViewMode.IconGrid)
                     {
                         // Compact List or Details view (FR-122)
                         bool showDetails = c.ViewMode == Hedges.Core.Domain.PortalViewMode.Details;
                         float contentTop = oy + HeaderHeightPx + 6f - c.ScrollOffsetPx;
-                        totalHeight = c.Items.Count * ListRowHeightPx + 12f;
 
                         for (int i = 0; i < c.Items.Count; i++)
                         {
@@ -792,8 +789,6 @@ public sealed unsafe class DirectCompositionHost : IDisposable
                     {
                         int cols = Math.Max(1, (int)((widthPx - GridPaddingPx * 2) / ItemCellWidthPx));
                         float contentTop = oy + HeaderHeightPx + GridPaddingPx - c.ScrollOffsetPx;
-                        int totalRows = (c.Items.Count + cols - 1) / cols;
-                        totalHeight = totalRows * ItemCellHeightPx + GridPaddingPx * 2;
 
                         for (int i = 0; i < c.Items.Count; i++)
                         {
@@ -856,21 +851,45 @@ public sealed unsafe class DirectCompositionHost : IDisposable
                         }
                     }
 
-                    // Subtle vertical scrollbar thumb if content overflows (FR-006)
-                    if (totalHeight > viewportHeight && subtleBrush is not null)
+                    // Interactive vertical scrollbar track + thumb if content overflows (FR-006)
+                    bool isListView = c.IsPortal && c.ViewMode != Hedges.Core.Domain.PortalViewMode.IconGrid;
+                    var scrollMetrics = ContainerScrollCalculator.Compute(c.Items.Count, isListView, widthPx, heightPx, c.ScrollOffsetPx);
+                    if (scrollMetrics.HasScrollbar && subtleBrush is not null)
                     {
-                        float thumbRatio = Math.Clamp(viewportHeight / totalHeight, 0.12f, 1f);
-                        float thumbHeight = viewportHeight * thumbRatio;
-                        float maxScroll = Math.Max(1f, totalHeight - viewportHeight);
-                        float scrollRatio = Math.Clamp(c.ScrollOffsetPx / maxScroll, 0f, 1f);
-                        float thumbY = oy + HeaderHeightPx + scrollRatio * (viewportHeight - thumbHeight);
+                        if (c.IsScrollbarActive && hoverBrush is not null)
+                        {
+                            var track = new D2D1_ROUNDED_RECT
+                            {
+                                rect = new D2D_RECT_F
+                                {
+                                    left = ox + widthPx - 10f,
+                                    top = oy + scrollMetrics.TrackTopPx,
+                                    right = ox + widthPx - 2f,
+                                    bottom = oy + scrollMetrics.TrackBottomPx
+                                },
+                                radiusX = 4f,
+                                radiusY = 4f
+                            };
+                            dc->FillRoundedRectangle(&track, (ID2D1Brush*)hoverBrush);
+                        }
+
+                        float thumbWidth = c.IsScrollbarActive ? 6f : 4.5f;
+                        float thumbRight = ox + widthPx - 3f;
+                        float thumbLeft = thumbRight - thumbWidth;
                         var thumb = new D2D1_ROUNDED_RECT
                         {
-                            rect = new D2D_RECT_F { left = ox + widthPx - 7f, top = thumbY + 2f, right = ox + widthPx - 3f, bottom = thumbY + thumbHeight - 2f },
-                            radiusX = 2f,
-                            radiusY = 2f
+                            rect = new D2D_RECT_F
+                            {
+                                left = thumbLeft,
+                                top = oy + scrollMetrics.ThumbTopPx,
+                                right = thumbRight,
+                                bottom = oy + scrollMetrics.ThumbBottomPx
+                            },
+                            radiusX = thumbWidth * 0.5f,
+                            radiusY = thumbWidth * 0.5f
                         };
-                        dc->FillRoundedRectangle(&thumb, (ID2D1Brush*)subtleBrush);
+                        var thumbBrush = c.IsScrollbarActive && textBrush is not null ? textBrush : subtleBrush;
+                        dc->FillRoundedRectangle(&thumb, (ID2D1Brush*)thumbBrush);
                     }
                 }
                 finally

@@ -3,6 +3,12 @@
 All notable changes to **Hedges** are documented in this file.  
 Versioning follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`), managed centrally via `<Version>` in `Directory.Build.props`.
 
+## [0.3.2] — 2026-12-26
+
+### Fixed
+- **Interactive container scrollbars**: Hedge and Folder Portal scrollbars can now be dragged directly by the thumb or jumped by clicking anywhere on the scrollbar track (including on locked containers), with visual hover/drag highlight feedback.
+- **Scroll clamping**: Mouse-wheel scrolling and container resizing now clamp scroll offsets cleanly to the valid content range, preventing downward overscroll.
+
 ## [0.3.1] — 2026-12-26
 
 ### Fixed

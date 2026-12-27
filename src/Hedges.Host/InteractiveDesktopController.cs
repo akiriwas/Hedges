@@ -28,8 +28,22 @@ internal sealed class InteractiveDesktopController : IDisposable
     private const int ResizeEdgeGripPx = 10;
     private const uint VkEscape = 0x1B;
 
-    private enum DragMode { None, MoveContainer, ResizeContainer, DragItem, RightDragCreate }
+    private enum DragMode { None, MoveContainer, ResizeContainer, DragItem, RightDragCreate, DragScrollbar }
     private enum PortalHeaderAction { None, Back, Home, CycleViewMode }
+
+    private readonly record struct HitTestResult(
+        Container Container,
+        LeafContainer? ActiveLeaf,
+        MonitorWorkArea Monitor,
+        bool OnHeader,
+        bool OnResizeCorner,
+        PortalHeaderAction HeaderAction,
+        int HitTabIndex,
+        string? ItemPath,
+        bool IsFolder,
+        ScrollbarHitZone ScrollbarHit,
+        float LocalY,
+        ContainerScrollMetrics ScrollMetrics);
 
     private readonly Workspace _workspace;
     private readonly DesktopStateMachine _stateMachine;
@@ -53,7 +67,10 @@ internal sealed class InteractiveDesktopController : IDisposable
     private string? _hoveredItemKey;
     private string? _draggedItemKey;
     private Guid? _dropTargetContainerId;
+    private Guid? _hoveredScrollbarContainerId;
     private int _dragStartX, _dragStartY;
+    private int _scrollDragStartOffset;
+    private ContainerScrollMetrics _scrollDragMetrics;
     private double _dragGrabOffsetXDip, _dragGrabOffsetYDip;
     private MonitorRectDip _dragStartRect;
     private RubberBandRect? _rubberBand;
@@ -421,6 +438,19 @@ internal sealed class InteractiveDesktopController : IDisposable
             float wu1 = Math.Clamp((float)((effectiveRect.OffsetX + effectiveRect.Width) / monW), 0f, 1f);
             float wv1 = Math.Clamp((float)((effectiveRect.OffsetY + effectiveRect.Height) / monH), 0f, 1f);
 
+            if (!container.IsRolledUp && leafToRender is not null)
+            {
+                bool isListView = isPortal && viewMode != PortalViewMode.IconGrid;
+                var sm = ContainerScrollCalculator.Compute(items.Count, isListView, widthPx, heightPx, scrollOffset);
+                int clamped = ContainerScrollCalculator.ClampScrollOffset(scrollOffset, sm);
+                if (clamped != leafToRender.ScrollOffsetDip)
+                    leafToRender.ScrollOffsetDip = clamped;
+                scrollOffset = clamped;
+            }
+
+            bool isScrollbarActive = _hoveredScrollbarContainerId == container.Id ||
+                (_dragMode == DragMode.DragScrollbar && _activeContainerId == container.Id);
+
             rendered.Add(new RenderedContainerModel(
                 container.Id,
                 title,
@@ -452,7 +482,8 @@ internal sealed class InteractiveDesktopController : IDisposable
                 WallpaperU0: wu0,
                 WallpaperV0: wv0,
                 WallpaperU1: wu1,
-                WallpaperV1: wv1));
+                WallpaperV1: wv1,
+                IsScrollbarActive: isScrollbarActive));
         }
 
         // Desktop Page Indicator pill when multiple pages exist (FR-085)
@@ -653,7 +684,14 @@ internal sealed class InteractiveDesktopController : IDisposable
             return;
         }
 
-        var (container, activeLeaf, _, onHeader, onResizeCorner, headerAction, hitTabIndex, itemPath, _) = hit.Value;
+        var h = hit.Value;
+        var container = h.Container;
+        var activeLeaf = h.ActiveLeaf;
+        bool onHeader = h.OnHeader;
+        bool onResizeCorner = h.OnResizeCorner;
+        var headerAction = h.HeaderAction;
+        int hitTabIndex = h.HitTabIndex;
+        string? itemPath = h.ItemPath;
 
         // TabStack tab switching click (FR-015)
         if (container is TabStack stack && hitTabIndex >= 0 && hitTabIndex < stack.Tabs.Count)
@@ -694,6 +732,26 @@ internal sealed class InteractiveDesktopController : IDisposable
                     _store.SaveWorkspace(_workspace);
                     break;
             }
+            RenderNow();
+            return;
+        }
+
+        // Interactive vertical scrollbar click / drag (works even when container is locked)
+        if (h.ScrollbarHit != ScrollbarHitZone.None && activeLeaf is not null)
+        {
+            if (h.ScrollbarHit == ScrollbarHitZone.Track)
+            {
+                activeLeaf.ScrollOffsetDip = ContainerScrollCalculator.ComputeScrollOffsetFromTrackClick(h.LocalY, h.ScrollMetrics);
+            }
+
+            _dragMode = DragMode.DragScrollbar;
+            _activeContainerId = container.Id;
+            _dragStartX = e.X;
+            _dragStartY = e.Y;
+            _scrollDragStartOffset = activeLeaf.ScrollOffsetDip;
+            _scrollDragMetrics = h.ScrollMetrics;
+            _hoveredScrollbarContainerId = container.Id;
+            _window.CapturePointer();
             RenderNow();
             return;
         }
@@ -751,9 +809,14 @@ internal sealed class InteractiveDesktopController : IDisposable
         {
             var hit = HitTest(e.X, e.Y);
             string? nextHover = hit?.ItemPath;
-            if (!string.Equals(nextHover, _hoveredItemKey, StringComparison.OrdinalIgnoreCase))
+            Guid? nextScrollbarHover = hit is { ScrollbarHit: not ScrollbarHitZone.None } sbHit
+                ? sbHit.Container.Id
+                : null;
+            if (!string.Equals(nextHover, _hoveredItemKey, StringComparison.OrdinalIgnoreCase) ||
+                nextScrollbarHover != _hoveredScrollbarContainerId)
             {
                 _hoveredItemKey = nextHover;
+                _hoveredScrollbarContainerId = nextScrollbarHover;
                 RenderNow();
             }
             return;
@@ -837,6 +900,23 @@ internal sealed class InteractiveDesktopController : IDisposable
                 }
                 break;
             }
+            case DragMode.DragScrollbar when _activeContainerId.HasValue:
+            {
+                var container = FindTopLevelContainer(_activeContainerId.Value);
+                var leaf = container is not null ? ResolveActiveLeaf(container) : null;
+                if (leaf is null) break;
+
+                int nextOffset = ContainerScrollCalculator.ComputeScrollOffsetFromDrag(
+                    _scrollDragStartOffset,
+                    e.Y - _dragStartY,
+                    _scrollDragMetrics);
+                if (leaf.ScrollOffsetDip != nextOffset)
+                {
+                    leaf.ScrollOffsetDip = nextOffset;
+                    RenderNow();
+                }
+                break;
+            }
             case DragMode.RightDragCreate:
             {
                 float x = Math.Min(_dragStartX, e.X);
@@ -896,8 +976,15 @@ internal sealed class InteractiveDesktopController : IDisposable
             return;
         }
 
-        var (container, activeLeaf, _, onHeader, _, headerAction, hitTabIndex, itemPath, isFolder) = hit.Value;
-        if (headerAction != PortalHeaderAction.None || hitTabIndex >= 0) return;
+        var h = hit.Value;
+        var container = h.Container;
+        var activeLeaf = h.ActiveLeaf;
+        bool onHeader = h.OnHeader;
+        var headerAction = h.HeaderAction;
+        int hitTabIndex = h.HitTabIndex;
+        string? itemPath = h.ItemPath;
+        bool isFolder = h.IsFolder;
+        if (headerAction != PortalHeaderAction.None || hitTabIndex >= 0 || h.ScrollbarHit != ScrollbarHitZone.None) return;
 
         if (itemPath is not null)
         {
@@ -936,7 +1023,11 @@ internal sealed class InteractiveDesktopController : IDisposable
             return;
         }
 
-        var (container, activeLeaf, _, _, _, _, _, itemPath, isFolder) = hit.Value;
+        var h = hit.Value;
+        var container = h.Container;
+        var activeLeaf = h.ActiveLeaf;
+        string? itemPath = h.ItemPath;
+        bool isFolder = h.IsFolder;
         if (itemPath is not null && activeLeaf is not null)
         {
             ShowItemContextMenu(activeLeaf, itemPath, isFolder);
@@ -1034,11 +1125,15 @@ internal sealed class InteractiveDesktopController : IDisposable
     private void OnMouseWheel(int x, int y, int delta)
     {
         var hit = HitTest(x, y);
-        if (hit is { Container.IsRolledUp: false, ActiveLeaf: { } leaf })
+        if (hit is { Container.IsRolledUp: false, ActiveLeaf: { } leaf } h && h.ScrollMetrics.HasScrollbar)
         {
             int step = delta > 0 ? -48 : 48;
-            leaf.ScrollOffsetDip = Math.Max(0, leaf.ScrollOffsetDip + step);
-            RenderNow();
+            int next = ContainerScrollCalculator.ClampScrollOffset(leaf.ScrollOffsetDip + step, h.ScrollMetrics);
+            if (next != leaf.ScrollOffsetDip)
+            {
+                leaf.ScrollOffsetDip = next;
+                RenderNow();
+            }
         }
     }
 
@@ -1820,7 +1915,7 @@ internal sealed class InteractiveDesktopController : IDisposable
         return !string.IsNullOrEmpty(primary.MonitorKey) ? primary : (monitors.Count > 0 ? monitors[0] : new MonitorWorkArea("primary", 0, 0, 1920, 1040, 1.0, true));
     }
 
-    private (Container Container, LeafContainer? ActiveLeaf, MonitorWorkArea Monitor, bool OnHeader, bool OnResizeCorner, PortalHeaderAction HeaderAction, int HitTabIndex, string? ItemPath, bool IsFolder)? HitTest(
+    private HitTestResult? HitTest(
         int hostX,
         int hostY,
         Guid? excludeContainerId = null)
@@ -1900,25 +1995,34 @@ internal sealed class InteractiveDesktopController : IDisposable
 
             string? hitPath = null;
             bool hitIsFolder = false;
+            var scrollbarHit = ScrollbarHitZone.None;
+            ContainerScrollMetrics scrollMetrics = default;
 
             if (!c.IsRolledUp && !onHeader)
             {
                 if (activeLeaf is HedgeGroup hedge)
                 {
-                    int cols = Math.Max(1, (int)((cw - DirectCompositionHost.GridPaddingPx * 2) / DirectCompositionHost.ItemCellWidthPx));
-                    float relX = lx - DirectCompositionHost.GridPaddingPx;
-                    float relY = ly - DirectCompositionHost.HeaderHeightPx - DirectCompositionHost.GridPaddingPx + hedge.ScrollOffsetDip;
-                    if (relX >= 0 && relY >= 0)
+                    scrollMetrics = ContainerScrollCalculator.Compute(hedge.Items.Count, isListView: false, cw, ch, hedge.ScrollOffsetDip);
+                    if (!onResizeCorner)
+                        scrollbarHit = ContainerScrollCalculator.HitTestScrollbar(lx, ly, cw, scrollMetrics);
+
+                    if (scrollbarHit == ScrollbarHitZone.None)
                     {
-                        int col = (int)(relX / DirectCompositionHost.ItemCellWidthPx);
-                        int row = (int)(relY / DirectCompositionHost.ItemCellHeightPx);
-                        if (col < cols)
+                        int cols = Math.Max(1, (int)((cw - DirectCompositionHost.GridPaddingPx * 2) / DirectCompositionHost.ItemCellWidthPx));
+                        float relX = lx - DirectCompositionHost.GridPaddingPx;
+                        float relY = ly - DirectCompositionHost.HeaderHeightPx - DirectCompositionHost.GridPaddingPx + hedge.ScrollOffsetDip;
+                        if (relX >= 0 && relY >= 0)
                         {
-                            int idx = row * cols + col;
-                            if (idx >= 0 && idx < hedge.Items.Count)
+                            int col = (int)(relX / DirectCompositionHost.ItemCellWidthPx);
+                            int row = (int)(relY / DirectCompositionHost.ItemCellHeightPx);
+                            if (col < cols)
                             {
-                                hitPath = hedge.Items[idx].ShellPidlOrParsingName;
-                                hitIsFolder = hedge.Items[idx].IsFolder;
+                                int idx = row * cols + col;
+                                if (idx >= 0 && idx < hedge.Items.Count)
+                                {
+                                    hitPath = hedge.Items[idx].ShellPidlOrParsingName;
+                                    hitIsFolder = hedge.Items[idx].IsFolder;
+                                }
                             }
                         }
                     }
@@ -1930,31 +2034,19 @@ internal sealed class InteractiveDesktopController : IDisposable
                         .Where(en => QuickSearchEngine.MatchesPortalFilter(en.FileName.AsSpan(), en.Extension.AsSpan(), parsed))
                         .ToList();
 
-                    if (portal.ViewMode != PortalViewMode.IconGrid)
+                    bool isListView = portal.ViewMode != PortalViewMode.IconGrid;
+                    scrollMetrics = ContainerScrollCalculator.Compute(visible.Count, isListView, cw, ch, portal.ScrollOffsetDip);
+                    if (!onResizeCorner)
+                        scrollbarHit = ContainerScrollCalculator.HitTestScrollbar(lx, ly, cw, scrollMetrics);
+
+                    if (scrollbarHit == ScrollbarHitZone.None)
                     {
-                        float relY = ly - DirectCompositionHost.HeaderHeightPx - 6f + portal.ScrollOffsetDip;
-                        if (relY >= 0)
+                        if (isListView)
                         {
-                            int idx = (int)(relY / DirectCompositionHost.ListRowHeightPx);
-                            if (idx >= 0 && idx < visible.Count)
+                            float relY = ly - DirectCompositionHost.HeaderHeightPx - 6f + portal.ScrollOffsetDip;
+                            if (relY >= 0)
                             {
-                                hitPath = visible[idx].FullPath;
-                                hitIsFolder = visible[idx].IsFolder;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        int cols = Math.Max(1, (int)((cw - DirectCompositionHost.GridPaddingPx * 2) / DirectCompositionHost.ItemCellWidthPx));
-                        float relX = lx - DirectCompositionHost.GridPaddingPx;
-                        float relY = ly - DirectCompositionHost.HeaderHeightPx - DirectCompositionHost.GridPaddingPx + portal.ScrollOffsetDip;
-                        if (relX >= 0 && relY >= 0)
-                        {
-                            int col = (int)(relX / DirectCompositionHost.ItemCellWidthPx);
-                            int row = (int)(relY / DirectCompositionHost.ItemCellHeightPx);
-                            if (col < cols)
-                            {
-                                int idx = row * cols + col;
+                                int idx = (int)(relY / DirectCompositionHost.ListRowHeightPx);
                                 if (idx >= 0 && idx < visible.Count)
                                 {
                                     hitPath = visible[idx].FullPath;
@@ -1962,11 +2054,31 @@ internal sealed class InteractiveDesktopController : IDisposable
                                 }
                             }
                         }
+                        else
+                        {
+                            int cols = Math.Max(1, (int)((cw - DirectCompositionHost.GridPaddingPx * 2) / DirectCompositionHost.ItemCellWidthPx));
+                            float relX = lx - DirectCompositionHost.GridPaddingPx;
+                            float relY = ly - DirectCompositionHost.HeaderHeightPx - DirectCompositionHost.GridPaddingPx + portal.ScrollOffsetDip;
+                            if (relX >= 0 && relY >= 0)
+                            {
+                                int col = (int)(relX / DirectCompositionHost.ItemCellWidthPx);
+                                int row = (int)(relY / DirectCompositionHost.ItemCellHeightPx);
+                                if (col < cols)
+                                {
+                                    int idx = row * cols + col;
+                                    if (idx >= 0 && idx < visible.Count)
+                                    {
+                                        hitPath = visible[idx].FullPath;
+                                        hitIsFolder = visible[idx].IsFolder;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
 
-            return (c, activeLeaf, mon, onHeader, onResizeCorner, headerAction, hitTabIndex, hitPath, hitIsFolder);
+            return new HitTestResult(c, activeLeaf, mon, onHeader, onResizeCorner, headerAction, hitTabIndex, hitPath, hitIsFolder, scrollbarHit, ly, scrollMetrics);
         }
 
         return null;

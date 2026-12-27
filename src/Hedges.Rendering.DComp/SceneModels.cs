@@ -52,7 +52,8 @@ public sealed record RenderedContainerModel(
     float WallpaperU0 = 0f,
     float WallpaperV0 = 0f,
     float WallpaperU1 = 1f,
-    float WallpaperV1 = 1f);
+    float WallpaperV1 = 1f,
+    bool IsScrollbarActive = false);
 
 public readonly record struct RubberBandRect(float HostX, float HostY, float Width, float Height);
 

@@ -13,7 +13,7 @@
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Deterministic>true</Deterministic>
-    <Version>0.3.1</Version>
+    <Version>0.3.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Anton Kiriwas</Authors>
     <Copyright>Copyright (c) 2026 Anton Kiriwas</Copyright>
