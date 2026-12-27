@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 0.3.0)'
-        required: true
-        default: '0.3.0'
+        description: 'Release version override (leave blank to use Directory.Build.props)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -51,10 +51,16 @@ jobs:
         id: ver
         shell: pwsh
         run: |
+          [xml]$props = Get-Content "Directory.Build.props"
+          $repoVer = $props.Project.PropertyGroup.Version.Trim()
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $v = "${{ inputs.version }}".TrimStart('v')
+            $inputVer = "${{ inputs.version }}".Trim().TrimStart('v')
+            $v = if ([string]::IsNullOrWhiteSpace($inputVer)) { $repoVer } else { $inputVer }
           } else {
             $v = "${{ github.ref_name }}".TrimStart('v')
+            if ($v -ne $repoVer) {
+              Write-Warning "Git tag v$v differs from Directory.Build.props ($repoVer); building with tag version $v."
+            }
           }
           echo "version=$v" >> $env:GITHUB_OUTPUT
 

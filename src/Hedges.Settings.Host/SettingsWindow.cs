@@ -274,6 +274,9 @@ public static partial class SettingsWindow
             _ = WebView2Native.Controller_PutIsVisible(_controllerPtr, true);
 
             string html = LoadEmbeddedControlCenterHtml();
+            var v = typeof(SettingsWindow).Assembly.GetName().Version;
+            string appVersion = v is not null ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+            html = html.Replace("__HEDGES_VERSION__", appVersion, StringComparison.Ordinal);
             if (_startInOnboarding)
                 html = html.Replace("window.__HEDGES_INITIAL_TAB__ = 'overview';", "window.__HEDGES_INITIAL_TAB__ = 'onboarding';", StringComparison.Ordinal);
 

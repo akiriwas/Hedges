@@ -19,6 +19,14 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        if (args.Length == 1 && (args[0].Equals("--version", StringComparison.OrdinalIgnoreCase) || args[0].Equals("-v", StringComparison.OrdinalIgnoreCase)))
+        {
+            var v = typeof(Program).Assembly.GetName().Version;
+            var ver = v is not null ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+            await Console.Out.WriteLineAsync($"Hedges CLI v{ver}").ConfigureAwait(false);
+            return CliExitCodes.Success;
+        }
+
         var parse = CliCommandParser.Parse(args);
         if (!parse.IsSuccess || parse.Command is null)
         {

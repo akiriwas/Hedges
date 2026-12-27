@@ -364,7 +364,8 @@ internal static class Program
                     return JsonRpcResponse.Fail(req.Id, -32602, "Missing bundle export path.", CliExitCodes.InvalidArguments);
                 try
                 {
-                    store.ExportPortableBundle(workspace, p.Path, "0.3.0", DateTimeOffset.UtcNow);
+                    var appVer = typeof(Program).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+                    store.ExportPortableBundle(workspace, p.Path, appVer, DateTimeOffset.UtcNow);
                     var res = new BundleOperationResultDto(true, p.Path, $"Exported bundle to {p.Path}");
                     return JsonRpcResponse.Ok(req.Id, JsonSerializer.SerializeToElement(res, IpcJsonContext.Default.BundleOperationResultDto));
                 }

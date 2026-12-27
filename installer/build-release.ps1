@@ -6,7 +6,7 @@
     .\installer\build-release.ps1 -Version 0.3.0 -Rid win-x64
 #>
 param(
-    [string]$Version = "0.3.0",
+    [string]$Version = "",
     [ValidateSet("win-x64", "win-arm64")]
     [string]$Rid = "win-x64",
     [switch]$SkipMsi
@@ -14,6 +14,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    [xml]$buildProps = Get-Content (Join-Path $RepoRoot "Directory.Build.props")
+    $Version = $buildProps.Project.PropertyGroup.Version.Trim()
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        throw "Could not read <Version> from Directory.Build.props and -Version was not specified."
+    }
+}
+$Version = $Version.TrimStart('v')
 $Arch = if ($Rid -eq "win-arm64") { "arm64" } else { "x64" }
 $MsBuildPlatform = if ($Rid -eq "win-arm64") { "ARM64" } else { "x64" }
 $PublishDir = Join-Path $RepoRoot "artifacts\$Rid"
