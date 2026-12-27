@@ -31,8 +31,13 @@ jobs:
     name: Windows NativeAOT Publish & NFR-001 Size Gate (${{ matrix.rid }})
     runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
-        rid: [ win-x64, win-arm64 ]
+        include:
+          - rid: win-x64
+            platform: x64
+          - rid: win-arm64
+            platform: ARM64
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +47,7 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Publish hedges-host.exe (NativeAOT ${{ matrix.rid }})
-        run: dotnet publish src/Hedges.Host/Hedges.Host.csproj -c Release -r ${{ matrix.rid }} -o artifacts/${{ matrix.rid }}
+        run: dotnet publish src/Hedges.Host/Hedges.Host.csproj -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }} -o artifacts/${{ matrix.rid }}
 
       - name: Publish hedges.exe (NativeAOT ${{ matrix.rid }})
         run: dotnet publish src/Hedges.Cli/Hedges.Cli.csproj -c Release -r ${{ matrix.rid }} -o artifacts/${{ matrix.rid }}

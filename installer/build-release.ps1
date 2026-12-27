@@ -15,6 +15,7 @@ param(
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 $Arch = if ($Rid -eq "win-arm64") { "arm64" } else { "x64" }
+$MsBuildPlatform = if ($Rid -eq "win-arm64") { "ARM64" } else { "x64" }
 $PublishDir = Join-Path $RepoRoot "artifacts\$Rid"
 $DistDir = Join-Path $RepoRoot "artifacts\release"
 
@@ -23,7 +24,7 @@ New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
 Write-Host "==> Publishing hedges-host.exe ($Rid NativeAOT, v$Version)..." -ForegroundColor Cyan
 dotnet publish (Join-Path $RepoRoot "src\Hedges.Host\Hedges.Host.csproj") `
-    -c Release -r $Rid -p:Version=$Version -o $PublishDir
+    -c Release -r $Rid -p:Platform=$MsBuildPlatform -p:Version=$Version -o $PublishDir
 
 Write-Host "==> Publishing hedges.exe ($Rid NativeAOT, v$Version)..." -ForegroundColor Cyan
 dotnet publish (Join-Path $RepoRoot "src\Hedges.Cli\Hedges.Cli.csproj") `
