@@ -607,6 +607,11 @@ public sealed unsafe class DesktopHostWindow : IDisposable
                         action();
                     }
                     return new LRESULT(0);
+                case PInvoke.WM_CLOSE:
+                    inst._log?.Invoke("WM_CLOSE received — restoring native desktop icons and exiting cleanly.");
+                    inst.SetNativeDesktopIconsHidden(false);
+                    PInvoke.PostQuitMessage(0);
+                    return new LRESULT(0);
                 case PInvoke.WM_DESTROY:
                     if (!inst._disposed)
                     {

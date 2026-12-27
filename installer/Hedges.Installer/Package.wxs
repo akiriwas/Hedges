@@ -1,0 +1,141 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Hedges"
+           Manufacturer="Anton Kiriwas"
+           Version="$(var.PackageVersion)"
+           UpgradeCode="8D4E9C2A-6F1B-4A8D-9E5C-1B2A3C4D5E6F"
+           Scope="perUser"
+           Compressed="yes">
+
+    <SummaryInformation Description="Hedges — Lightweight Windows Desktop Organizer"
+                        Manufacturer="Anton Kiriwas" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
+                  AllowSameVersionUpgrades="yes" />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="HedgesAppIcon.ico" SourceFile="$(var.RepoRoot)\assets\hedges.ico" />
+    <Property Id="ARPPRODUCTICON" Value="HedgesAppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/akiriwas/Hedges" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/akiriwas/Hedges/issues" />
+    <SetProperty Id="WEBVIEW2CACHEFOLDER" Value="[LocalAppDataFolder]Hedges\WebView2" Before="CostFinalize" Sequence="execute" />
+    <SetProperty Id="APPDATACONFIGFOLDER" Value="[AppDataFolder]Hedges" Before="CostFinalize" Sequence="execute" />
+
+    <!-- Minimal zero-UAC WiX UI with MIT License screen -->
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <!-- Gracefully close hedges-host.exe via WM_CLOSE before file validation so upgrades/uninstalls never prompt to reboot -->
+    <util:CloseApplication Id="CloseHedgesHost"
+                           Target="hedges-host.exe"
+                           CloseMessage="yes"
+                           Timeout="5"
+                           RebootPrompt="no" />
+
+    <!-- Upgrade-safe & headless-safe native desktop restoration (Arch 05 §3.2, FR-120, NFR-032) -->
+    <CustomAction Id="RestoreNativeDesktopOnUninstall"
+                  FileRef="HedgesHostExe"
+                  ExeCommand="--uninstall-restore"
+                  Execute="immediate"
+                  Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="RestoreNativeDesktopOnUninstall"
+              Before="RemoveFiles"
+              Condition='REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsLocalDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Hedges">
+
+          <Component Id="MainBinaries" Guid="2F6A91D0-4E3B-4C7A-A81E-010203040501">
+            <File Id="HedgesHostExe" Source="$(var.PublishDir)\hedges-host.exe" KeyPath="yes" />
+            <File Id="HedgesCliExe" Source="$(var.PublishDir)\hedges.exe" />
+            <File Id="WebView2LoaderDll" Source="$(var.PublishDir)\WebView2Loader.dll" />
+            <File Id="LicenseFile" Source="$(var.RepoRoot)\LICENSE" />
+            <Environment Id="HedgesUserPath"
+                         Name="PATH"
+                         Value="[INSTALLFOLDER]"
+                         Permanent="no"
+                         Part="last"
+                         Action="set"
+                         System="no" />
+            <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+          </Component>
+
+          <Component Id="StartupRunKey" Guid="2F6A91D0-4E3B-4C7A-A81E-010203040502">
+            <RegistryValue Root="HKCU"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                           Name="Hedges"
+                           Value='"[INSTALLFOLDER]hedges-host.exe"'
+                           Type="string"
+                           KeyPath="yes" />
+          </Component>
+
+          <!-- Clean up WebView2 userDataFolder on uninstall (NFR-013, ADR-003) -->
+          <Component Id="WebView2CacheCleanup" Guid="2F6A91D0-4E3B-4C7A-A81E-010203040503">
+            <RegistryValue Root="HKCU"
+                           Key="Software\Hedges"
+                           Name="WebView2CacheManaged"
+                           Value="1"
+                           Type="integer"
+                           KeyPath="yes" />
+            <util:RemoveFolderEx On="uninstall" Property="WEBVIEW2CACHEFOLDER" />
+          </Component>
+
+          <!-- Optional silent-uninstall config purge when PURGEDATA=1 is passed -->
+          <Component Id="OptionalConfigPurge" Guid="2F6A91D0-4E3B-4C7A-A81E-010203040504" Condition="PURGEDATA=1">
+            <RegistryValue Root="HKCU"
+                           Key="Software\Hedges"
+                           Name="PurgeDataRequested"
+                           Value="1"
+                           Type="integer"
+                           KeyPath="yes" />
+            <util:RemoveFolderEx On="uninstall" Property="APPDATACONFIGFOLDER" />
+          </Component>
+
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="HedgesStartMenuDir" Name="Hedges">
+        <Component Id="StartMenuShortcuts" Guid="2F6A91D0-4E3B-4C7A-A81E-010203040505">
+          <Shortcut Id="HedgesStartMenuShortcut"
+                    Name="Hedges"
+                    Description="Lightweight Windows Desktop Organizer"
+                    Target="[INSTALLFOLDER]hedges-host.exe"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="HedgesAppIcon.ico" />
+          <Shortcut Id="HedgesSettingsShortcut"
+                    Name="Hedges Control Center"
+                    Description="Configure Hedges appearance, portals, rules, and privacy"
+                    Target="[INSTALLFOLDER]hedges-host.exe"
+                    Arguments="--settings"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="HedgesAppIcon.ico" />
+          <RemoveFolder Id="RemoveHedgesStartMenuDir" On="uninstall" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\Hedges"
+                         Name="StartMenuInstalled"
+                         Value="1"
+                         Type="integer"
+                         KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="Hedges Desktop Organizer" Level="1">
+      <ComponentRef Id="MainBinaries" />
+      <ComponentRef Id="StartupRunKey" />
+      <ComponentRef Id="WebView2CacheCleanup" />
+      <ComponentRef Id="OptionalConfigPurge" />
+      <ComponentRef Id="StartMenuShortcuts" />
+    </Feature>
+
+  </Package>
+</Wix>

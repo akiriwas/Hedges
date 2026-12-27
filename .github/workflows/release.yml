@@ -1,0 +1,95 @@
+name: Hedges Release (MSI + Portable)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.3.0)'
+        required: true
+        default: '0.3.0'
+
+permissions:
+  contents: write
+
+jobs:
+  verify-core:
+    name: Verify Core Unit Tests (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build & Test Hedges.Core.Tests
+        run: |
+          dotnet build Hedges.sln --configuration Release
+          dotnet test tests/Hedges.Core.Tests/Hedges.Core.Tests.csproj --configuration Release --no-build --verbosity normal
+
+  build-windows-packages:
+    name: Build NativeAOT MSI & Portable (${{ matrix.rid }})
+    needs: verify-core
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        rid: [ win-x64, win-arm64 ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Resolve Version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".TrimStart('v')
+          } else {
+            $v = "${{ github.ref_name }}".TrimStart('v')
+          }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build NativeAOT Binaries, WiX v5 MSI & Portable ZIP
+        shell: pwsh
+        run: .\installer\build-release.ps1 -Version "${{ steps.ver.outputs.version }}" -Rid "${{ matrix.rid }}"
+
+      - name: Upload Release Artifacts (${{ matrix.rid }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: hedges-${{ matrix.rid }}
+          path: |
+            artifacts/release/*.msi
+            artifacts/release/*.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-windows-packages
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate Combined SHA256SUMS.txt
+        working-directory: dist
+        run: sha256sum *.msi *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.msi
+            dist/*.zip
+            dist/SHA256SUMS.txt

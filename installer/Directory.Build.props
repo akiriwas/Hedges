@@ -1,0 +1,2 @@
+<!-- Isolate WiX v5 SDK project from C# NativeAOT/analyzer defaults in repo root Directory.Build.props -->
+<Project />
