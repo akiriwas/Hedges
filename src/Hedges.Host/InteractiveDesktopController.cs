@@ -54,6 +54,7 @@ internal sealed class InteractiveDesktopController : IDisposable
     private string? _draggedItemKey;
     private Guid? _dropTargetContainerId;
     private int _dragStartX, _dragStartY;
+    private double _dragGrabOffsetXDip, _dragGrabOffsetYDip;
     private MonitorRectDip _dragStartRect;
     private RubberBandRect? _rubberBand;
     private bool _isSystemLightTheme;
@@ -728,11 +729,18 @@ internal sealed class InteractiveDesktopController : IDisposable
 
         if (onHeader)
         {
+            var monitors = _display.GetActiveMonitors();
+            var primary = monitors.FirstOrDefault(m => m.IsPrimary);
+            var startMon = FindMonitorForKey(container.BoundsDip.MonitorKey, monitors, primary);
+            double startScale = startMon.DpiScale > 0 ? startMon.DpiScale : 1.0;
+
             _dragMode = DragMode.MoveContainer;
             _activeContainerId = container.Id;
             _dragStartX = e.X;
             _dragStartY = e.Y;
             _dragStartRect = container.BoundsDip;
+            _dragGrabOffsetXDip = ((e.X + _window.VirtualLeftPx) / startScale - startMon.VirtualLeftDip) - container.BoundsDip.OffsetX;
+            _dragGrabOffsetYDip = ((e.Y + _window.VirtualTopPx) / startScale - startMon.VirtualTopDip) - container.BoundsDip.OffsetY;
             _window.CapturePointer();
         }
     }
@@ -760,30 +768,40 @@ internal sealed class InteractiveDesktopController : IDisposable
             {
                 var container = FindTopLevelContainer(_activeContainerId.Value);
                 if (container is null) break;
-                var mon = FindMonitorForKey(_dragStartRect.MonitorKey, monitors, primary);
-                double scale = mon.DpiScale > 0 ? mon.DpiScale : 1.0;
 
-                double dxDip = (e.X - _dragStartX) / scale;
-                double dyDip = (e.Y - _dragStartY) / scale;
-                var candidate = _dragStartRect with { OffsetX = _dragStartRect.OffsetX + dxDip, OffsetY = _dragStartRect.OffsetY + dyDip };
+                var startMon = FindMonitorForKey(_dragStartRect.MonitorKey, monitors, primary);
+                double cursorVirtX = e.X + _window.VirtualLeftPx;
+                double cursorVirtY = e.Y + _window.VirtualTopPx;
+                var targetMon = LayoutGeometrySolver.FindMonitorAtVirtualPixel(cursorVirtX, cursorVirtY, monitors, startMon);
+                double targetScale = targetMon.DpiScale > 0 ? targetMon.DpiScale : 1.0;
+
+                double newOffsetX = ((cursorVirtX / targetScale) - targetMon.VirtualLeftDip) - _dragGrabOffsetXDip;
+                double newOffsetY = ((cursorVirtY / targetScale) - targetMon.VirtualTopDip) - _dragGrabOffsetYDip;
+                var candidate = _dragStartRect with
+                {
+                    MonitorKey = targetMon.MonitorKey,
+                    OffsetX = newOffsetX,
+                    OffsetY = newOffsetY
+                };
 
                 // Holding Shift while dragging a container over another container highlights it as a TabStack drop target (FR-014)!
                 if (e.ShiftHeld)
                 {
                     var target = HitTest(e.X, e.Y, excludeContainerId: container.Id);
                     _dropTargetContainerId = target?.Container.Id;
-                    container.BoundsDip = LayoutGeometrySolver.ClampInsideMonitor(candidate, mon);
+                    container.BoundsDip = LayoutGeometrySolver.ClampInsideMonitor(candidate, targetMon);
                 }
                 else
                 {
                     _dropTargetContainerId = null;
                     var peers = ActiveLayout.ActivePage.Containers
                         .Concat(ActiveLayout.PinnedContainers)
-                        .Where(c => c.Id != container.Id)
+                        .Where(c => c.Id != container.Id &&
+                                    string.Equals(c.BoundsDip.MonitorKey, targetMon.MonitorKey, StringComparison.OrdinalIgnoreCase))
                         .Select(c => c.BoundsDip)
                         .ToArray();
 
-                    container.BoundsDip = LayoutGeometrySolver.SnapContainer(candidate, mon, peers, new SnapOptions(), bypassSnap: e.AltHeld);
+                    container.BoundsDip = LayoutGeometrySolver.SnapContainer(candidate, targetMon, peers, new SnapOptions(), bypassSnap: e.AltHeld);
                 }
                 RenderNow();
                 break;
@@ -958,13 +976,13 @@ internal sealed class InteractiveDesktopController : IDisposable
         }
         else
         {
-            ShowEmptyDesktopContextMenu();
+            ShowEmptyDesktopContextMenu(e.X, e.Y);
         }
 
         RenderNow();
     }
 
-    private void ShowEmptyDesktopContextMenu()
+    private void ShowEmptyDesktopContextMenu(int clickHostX, int clickHostY)
     {
         var choice = DesktopShellService.ShowDesktopBackgroundContextMenu(_window.Hwnd, [
             (1, "Configure Hedges..."),
@@ -980,13 +998,21 @@ internal sealed class InteractiveDesktopController : IDisposable
                 LaunchControlCenterProcess(onboarding: false);
                 break;
             case 2:
-                CreateEmptyHedgeOnPrimary();
+                CreateEmptyHedgeAtHostPoint(clickHostX, clickHostY);
                 break;
             case 3:
             {
                 var picked = DesktopShellService.PickFolderDialog(_window.Hwnd);
                 if (!string.IsNullOrWhiteSpace(picked))
-                    CreatePortalProgrammatically(picked, "primary", null, null, 420, 320, false);
+                {
+                    var monitors = _display.GetActiveMonitors();
+                    var primary = monitors.FirstOrDefault(m => m.IsPrimary);
+                    var rect = LayoutGeometrySolver.CreateRectAtVirtualPixel(
+                        clickHostX + _window.VirtualLeftPx,
+                        clickHostY + _window.VirtualTopPx,
+                        420, 320, monitors, primary);
+                    CreatePortalProgrammatically(picked, rect.MonitorKey, (int)rect.OffsetX, (int)rect.OffsetY, (int)rect.Width, (int)rect.Height, false);
+                }
                 break;
             }
             case 4:
@@ -1652,6 +1678,25 @@ internal sealed class InteractiveDesktopController : IDisposable
         ActiveLayout.ActivePage.Containers.Add(portal);
         _store.SaveWorkspace(_workspace);
         WatchAndRefreshPortal(portal);
+    }
+
+    private void CreateEmptyHedgeAtHostPoint(int hostX, int hostY)
+    {
+        var monitors = _display.GetActiveMonitors();
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary);
+        var rect = LayoutGeometrySolver.CreateRectAtVirtualPixel(
+            hostX + _window.VirtualLeftPx,
+            hostY + _window.VirtualTopPx,
+            340, 260, monitors, primary);
+
+        int n = ActiveLayout.ActivePage.Containers.Count;
+        ActiveLayout.ActivePage.Containers.Add(new HedgeGroup
+        {
+            Title = $"Hedge {n + 1}",
+            BoundsDip = rect
+        });
+        _store.SaveWorkspace(_workspace);
+        RenderNow();
     }
 
     private void CreateEmptyHedgeOnPrimary()

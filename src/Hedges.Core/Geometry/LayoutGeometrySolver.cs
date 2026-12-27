@@ -189,6 +189,67 @@ public static class LayoutGeometrySolver
             width,
             height).WithMinimumSize();
 
+    /// <summary>
+    /// Finds the monitor containing a physical virtual-screen pixel point (supporting negative coordinates
+    /// and mixed-DPI displays), falling back to the nearest monitor by squared distance if the point lies in a taskbar gap.
+    /// </summary>
+    public static MonitorWorkArea FindMonitorAtVirtualPixel(
+        double virtualPxX,
+        double virtualPxY,
+        IReadOnlyList<MonitorWorkArea> monitors,
+        MonitorWorkArea fallback)
+    {
+        if (monitors.Count == 0)
+            return fallback;
+
+        MonitorWorkArea? nearest = null;
+        double bestDistSq = double.MaxValue;
+
+        for (int i = 0; i < monitors.Count; i++)
+        {
+            var m = monitors[i];
+            double scale = m.DpiScale > 0 ? m.DpiScale : 1.0;
+            double ml = m.VirtualLeftDip * scale;
+            double mt = m.VirtualTopDip * scale;
+            double mr = ml + m.WorkWidthDip * scale;
+            double mb = mt + m.WorkHeightDip * scale;
+
+            if (virtualPxX >= ml && virtualPxX < mr && virtualPxY >= mt && virtualPxY < mb)
+                return m;
+
+            double dx = virtualPxX < ml ? ml - virtualPxX : (virtualPxX > mr ? virtualPxX - mr : 0);
+            double dy = virtualPxY < mt ? mt - virtualPxY : (virtualPxY > mb ? virtualPxY - mb : 0);
+            double distSq = dx * dx + dy * dy;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                nearest = m;
+            }
+        }
+
+        return nearest ?? fallback;
+    }
+
+    /// <summary>
+    /// Creates a monitor-relative DIP container rectangle placed at the given physical virtual-screen click point
+    /// on whichever monitor contains that point, clamped cleanly inside that monitor's work area.
+    /// </summary>
+    public static MonitorRectDip CreateRectAtVirtualPixel(
+        double virtualPxX,
+        double virtualPxY,
+        double widthDip,
+        double heightDip,
+        IReadOnlyList<MonitorWorkArea> monitors,
+        MonitorWorkArea fallback)
+    {
+        var mon = FindMonitorAtVirtualPixel(virtualPxX, virtualPxY, monitors, fallback);
+        double scale = mon.DpiScale > 0 ? mon.DpiScale : 1.0;
+        double offsetX = (virtualPxX / scale) - mon.VirtualLeftDip;
+        double offsetY = (virtualPxY / scale) - mon.VirtualTopDip;
+        var rect = new MonitorRectDip(mon.MonitorKey, offsetX, offsetY, widthDip, heightDip).WithMinimumSize();
+        return ClampInsideMonitor(rect, mon);
+    }
+
     /// <summary>FR-108: Adapts a container rectangle when a monitor changes resolution/work area.</summary>
     public static MonitorRectDip AdaptToResolutionChange(
         MonitorRectDip rect,

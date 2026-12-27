@@ -73,4 +73,32 @@ public sealed class LayoutGeometrySolverTests
         Assert.Equal(34, rolled.Height);
         Assert.Equal(1020 - 34, rolled.OffsetY);
     }
+
+    [Fact]
+    public void FindMonitorAtVirtualPixel_DetectsNegativeXSecondaryMonitorDuringDrag()
+    {
+        var mon1Secondary = new MonitorWorkArea("DISPLAY1", -1920, 0, 1920, 1040, 1.0, false);
+        var mon2Primary = new MonitorWorkArea("DISPLAY2", 0, 0, 1920, 1040, 1.0, true);
+        var monitors = new[] { mon1Secondary, mon2Primary };
+
+        var hitMon1 = LayoutGeometrySolver.FindMonitorAtVirtualPixel(-600, 300, monitors, mon2Primary);
+        var hitMon2 = LayoutGeometrySolver.FindMonitorAtVirtualPixel(400, 300, monitors, mon2Primary);
+
+        Assert.Equal("DISPLAY1", hitMon1.MonitorKey);
+        Assert.Equal("DISPLAY2", hitMon2.MonitorKey);
+    }
+
+    [Fact]
+    public void CreateRectAtVirtualPixel_PlacesNewHedgeOnClickedMonitor()
+    {
+        var mon1Secondary = new MonitorWorkArea("DISPLAY1", -1920, 0, 1920, 1040, 1.0, false);
+        var mon2Primary = new MonitorWorkArea("DISPLAY2", 0, 0, 1920, 1040, 1.0, true);
+        var monitors = new[] { mon1Secondary, mon2Primary };
+
+        // Click at (-1500, 200) on Monitor 1 -> OffsetX should be 420 on DISPLAY1, not DISPLAY2
+        var rect = LayoutGeometrySolver.CreateRectAtVirtualPixel(-1500, 200, 340, 260, monitors, mon2Primary);
+        Assert.Equal("DISPLAY1", rect.MonitorKey);
+        Assert.Equal(420, rect.OffsetX, 1);
+        Assert.Equal(200, rect.OffsetY, 1);
+    }
 }
