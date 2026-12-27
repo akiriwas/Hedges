@@ -4,7 +4,6 @@
 
 **Hedges** is a lightweight, open-source Windows desktop organization application combining rule-driven virtual desktop grouping, live interactive Folder Portals, Tab Stacks, Windows 11 Mica/Acrylic backdrops, Privacy Mode, Global Quick Search, and scriptable CLI automation—engineered from the ground up with zero telemetry and minimal memory footprint.
 
-> **Current Phase**: Phase 1 — System Architecture & Technical Design Complete *(Rev 1.1 — Post Independent Architecture Review; Ready for Phase 2 Milestone 1)*  
 > **Primary Tech Stack**: C# (.NET 10 LTS NativeAOT) + `CsWin32` (`allowMarshaling: false`) + Direct3D 11 / Direct2D 1.3 / DirectComposition + Native `WebView2Loader.dll` On-Demand Control Center  
 > **Target Platforms**: Windows 10 (1903+) & Windows 11 (22H2+/24H2+), native x64 and ARM64  
 > **Core Scope**: Consumer desktop organization for **files, folders, and shortcuts**
